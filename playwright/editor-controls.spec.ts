@@ -17,7 +17,7 @@ test.describe('EDITOR title', () => {
         await titleBox(page).press('End');
 
         await expect(page).toHaveTitle('MedSyntax: Heart search');
-        await expect(page).toHaveURL(/[?&]querytitle=(?!Q(&|$))/);
+        await expect(page).toHaveURL(/[#&]querytitle=(?!Q(&|$))/);
     });
 
     test('without a title the page title is "MedSyntax:"', async ({page}) => {
@@ -36,7 +36,7 @@ test.describe('EDITOR demo button', () => {
         await expect(target(page).locator('.term').first()).toBeVisible();
         await expect(page.locator('#demo-button')).toBeHidden();
         await expectWarnings(page, []);
-        await expect(page).toHaveURL(/[?&]query=./);
+        await expect(page).toHaveURL(/[#&]query=./);
     });
 });
 
@@ -54,7 +54,7 @@ test.describe('EDITOR clear button', () => {
         await expect(queryBox(page)).toHaveValue('');
         await expect(target(page)).toHaveText('');
         await expect(page.locator('#demo-button')).toBeVisible();
-        await expect(page).toHaveURL(/[?&]query=(&|$)/);
+        await expect(page).toHaveURL(/[#&]query=(&|$)/);
     });
 
     test('hides the syntax warnings of the cleared query', async ({page}) => {
@@ -80,7 +80,7 @@ test.describe('EDITOR clear button', () => {
         await queryBox(page).press('End');
 
         await expect(target(page).locator('.brackets')).toHaveCount(1);
-        await expect(page).toHaveURL(/[?&]query=[^&]/);
+        await expect(page).toHaveURL(/[#&]query=[^&]/);
         await expect(page.locator('#demo-button')).toBeHidden();
     });
 });
@@ -116,7 +116,7 @@ test.describe('EDITOR copy buttons', () => {
         await page.locator('#copy-link-button').click();
 
         expect(await copied(page)).toEqual([page.url()]);
-        expect(page.url()).toMatch(/[?&]query=./);
+        expect(page.url()).toMatch(/[#&]query=./);
         await expect(page.locator('#copy-link-tooltip')).toHaveText(`Copied: ${page.url()}`);
 
         await titleBox(page).hover();

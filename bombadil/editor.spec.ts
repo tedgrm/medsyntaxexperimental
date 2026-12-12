@@ -26,7 +26,9 @@ const queryBox = extract((state) => {
     return box ? box.value : null;
 });
 const linkQuery = extract((state) => {
-    const compressed = new URL(state.window.location.href).searchParams.get('query');
+    // After the # (older links: in the query string, which the start-up moves after the #)
+    const url = new URL(state.window.location.href);
+    const compressed = new URLSearchParams(url.hash.length > 1 ? url.hash.slice(1) : url.search).get('query');
     const lz = (state.window as any).LZString;
     if (!compressed || !lz) {
         return '';

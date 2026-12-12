@@ -15,7 +15,8 @@ const cases = JSON.parse(readFileSync(new URL('./cases/links.json', import.meta.
 
 for (const {name, link, title, query} of cases.editor) {
     test(`EDITOR link: ${name}`, () => {
-        const win = {location: {href: 'http://host/index.html' + link, search: link}};
+        const {href, search, hash} = new URL(link, 'http://host/index.html');
+        const win = {location: {href, search, hash}};
         const linkState = MedsyntaxLinkState.create(win, {});
         assert.equal(linkState.read('querytitle'), title);
         assert.equal(linkState.read('query'), query);
@@ -40,7 +41,8 @@ for (const {name, link, items, database, view} of cases.workspace) {
 }
 
 test('every link format is in the frozen links, and none is left out', () => {
-    assert.ok(cases.editor.length >= 1);
+    assert.ok(cases.editor.some(({link}) => link.startsWith('?query')), 'an EDITOR link with the state in the query string');
+    assert.ok(cases.editor.some(({link}) => link.startsWith('#')), 'an EDITOR link with the state after the #');
     assert.ok(cases.workspace.some(({link}) => link.startsWith('?')), 'a link with the items in the query string');
     assert.ok(cases.workspace.some(({link}) => link.startsWith('#')), 'a link with the items after the #');
 });

@@ -194,7 +194,7 @@ test.describe('EDITOR edge cases', () => {
     });
 
     test.describe('links and history', () => {
-        for (const search of ['?query=', '?querytitle=', '?unknown=1']) {
+        for (const search of ['?query=', '?querytitle=', '?unknown=1', '#', '#query=', '#unknown=1']) {
             test(`${search} opens an empty EDITOR without errors`, async ({page}) => {
                 const errors: string[] = [];
                 page.on('pageerror', (error) => errors.push(error.message));
@@ -206,12 +206,14 @@ test.describe('EDITOR edge cases', () => {
             });
         }
 
-        test('a link with malformed percent-encoding opens an empty EDITOR', async ({page}) => {
-            await page.goto('/index.html?query=%E0%A4%A');
-            await expect(queryBox(page)).toHaveValue('');
-            // The title is set by the start-up code after the query is read.
-            await expect(page).toHaveTitle('MedSyntax:');
-        });
+        for (const link of ['?query=%E0%A4%A', '#query=%E0%A4%A']) {
+            test(`a link with malformed percent-encoding (${link[0]}) opens an empty EDITOR`, async ({page}) => {
+                await page.goto(`/index.html${link}`);
+                await expect(queryBox(page)).toHaveValue('');
+                // The title is set by the start-up code after the query is read.
+                await expect(page).toHaveTitle('MedSyntax:');
+            });
+        }
 
         test('the Back button brings back the previous query', async ({page}) => {
             await enterQuery(page, 'heart');

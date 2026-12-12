@@ -1,4 +1,5 @@
-// The host of an EDITOR opened directly (without ?ws=<id>). The EDITOR talks to its page through a host, so it
+// The host of an EDITOR opened directly (without ?ws=<id>). Its state is after the # of its link (index.html#query=…);
+// a link from before December 2026 has it in the query string, and the start-up's link moves it after the #. The EDITOR talks to its page through a host, so it
 // doesn't need to know where it runs: hosts/workspace-host.js has the same interface, for an item of the WORKSPACE.
 // editor.js chooses one (editorHost). No DOM of the EDITOR itself; everything comes from the window passed in.
 //
@@ -24,22 +25,32 @@ export const MedsyntaxStandaloneHost = (() => {
     // The link is written after this pause in typing, as one history entry: one Back step.
     const linkPause = 200;
 
+    // The state in the link: after the #, or in the query string of an older link
+    function linkState(win) {
+        const hash = win.location.hash || '';
+        return hash.length > 1 ? hash.slice(1) : win.location.search;
+    }
+
     function create(win) {
+        // The link to write: its path and its state after the #, without a query string
         let pendingLink = null;
         let linkTimer = null;
+        // The link a popstate restored, whose hashchange follows (onHistoryChange)
+        let restoredHref = null;
 
         function writeLink() {
             win.clearTimeout(linkTimer);
             if (pendingLink === null) {
                 return;
             }
-            if (pendingLink === win.location.search) {
+            if (pendingLink === win.location.pathname + win.location.hash && !win.location.search) {
                 pendingLink = null;
                 return;
             }
             try {
                 win.history.pushState(null, null, pendingLink);
                 pendingLink = null;
+                restoredHref = null;
             } catch (error) {
                 // The browser refused (too many changes): try again; the rendering goes on.
                 linkTimer = win.setTimeout(writeLink, 1000);
@@ -49,10 +60,10 @@ export const MedsyntaxStandaloneHost = (() => {
         const host = {
             // The link can be behind (writeLink): start from the last state.
             linkParams(latest) {
-                return new URLSearchParams(latest || win.location.search);
+                return new URLSearchParams(latest || linkState(win));
             },
             saveLink(queryParams) {
-                pendingLink = '?' + queryParams.toString();
+                pendingLink = win.location.pathname + '#' + queryParams.toString();
                 win.clearTimeout(linkTimer);
                 linkTimer = win.setTimeout(writeLink, linkPause);
             },
@@ -72,8 +83,21 @@ export const MedsyntaxStandaloneHost = (() => {
                 win.clearTimeout(linkTimer);
                 pendingLink = null;
             },
+            // Back and Forward fire popstate, and also hashchange when only the # changed: that is restored once.
+            // A link that differs only after the # loads no page: its hashchange (with popstate, in most browsers)
+            // shows it. Our own changes (pushState, replaceState) fire neither.
             onHistoryChange(restore) {
-                win.addEventListener('popstate', restore);
+                win.addEventListener('popstate', () => {
+                    restoredHref = win.location.href;
+                    restore();
+                });
+                win.addEventListener('hashchange', () => {
+                    if (win.location.href === restoredHref) {
+                        restoredHref = null;
+                        return;
+                    }
+                    restore();
+                });
             },
             reportEditMode() {},
             send() {},

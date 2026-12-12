@@ -14,6 +14,13 @@ for (const {name, link, title, query} of links.editor) {
         // Also in an item (?ws=…), where the query box and the title field are hidden.
         await expect(page.locator('#query-input1')).toHaveValue(query);
         await expect(page.locator('#query-title1')).toHaveValue(title);
+        if (!link.includes('ws=')) {
+            // Opened directly, the EDITOR writes it again in the newest format, after the #, and that opens the same.
+            await expect.poll(() => new URL(page.url()).search).toBe('');
+            await page.reload();
+            await expect(page.locator('#query-input1')).toHaveValue(query);
+            await expect(page.locator('#query-title1')).toHaveValue(title);
+        }
     });
 }
 
