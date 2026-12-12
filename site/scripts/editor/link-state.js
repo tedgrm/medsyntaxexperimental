@@ -1,5 +1,7 @@
 // The EDITOR's state in its link: the query (query) and its title (querytitle), compressed with LZString
-// (a global). No DOM: everything else comes from the window and the host (hosts/) passed in.
+// (a global). It is after the # (never sent to the server, so no length gives a 414 or 431); links from before
+// December 2026 have it in the query string, which is read when the link has nothing after a #. No DOM: everything else
+// comes from the window and the host (hosts/) passed in.
 //
 // create(win, host) →
 //   read(name)     the text of a parameter of the link ('' for none or a broken one)
@@ -9,8 +11,8 @@
 //                  so the history stays
 
 export const MedsyntaxLinkState = (() => {
-    // A parameter of a URL, in its query string or else after its # (an item: hosts/workspace-host.js), or null. Not
-    // URLSearchParams: malformed percent-encoding gives '', so start-up goes on.
+    // A parameter of part of a URL (its query string, or its # and what follows), or null. Not URLSearchParams:
+    // malformed percent-encoding gives '', so start-up goes on.
     function urlParam(url, name) {
         const results = new RegExp('[?&#]' + name + '(=([^&#]*)|&|#|$)').exec(url);
         if (!results) {
@@ -31,8 +33,12 @@ export const MedsyntaxLinkState = (() => {
         let latest = null;
         let restoring = false;
 
+        // After the #: the newest links. Older ones have it in the query string, which is read only without a #, as
+        // the hosts' linkParams do.
         function read(name) {
-            return LZString.decompressFromEncodedURIComponent(urlParam(win.location.href, name) || '') || '';
+            const hash = win.location.hash || '';
+            const value = urlParam(hash.length > 1 ? hash : win.location.search || '', name);
+            return LZString.decompressFromEncodedURIComponent(value || '') || '';
         }
 
         function set(name, value) {
@@ -64,7 +70,7 @@ export const MedsyntaxLinkState = (() => {
                     show(state);
                 } finally {
                     restoring = false;
-                    latest = new URLSearchParams(win.location.search);
+                    latest = host.linkParams(null);
                 }
             },
         };

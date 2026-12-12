@@ -21,7 +21,7 @@ function fakeElement(tag) {
 }
 
 // A window with timers you run by hand, a history that records its changes, and a document with listeners
-function fakeWindow({search = '', hash = '', parent} = {}) {
+function fakeWindow({search = '', hash = '', pathname = '/index.html', parent} = {}) {
     const listeners = (target) => (type, listener) => (target.listeners[type] ||= []).push(listener);
     const head = fakeElement('head');
     const document = {visibilityState: 'visible', listeners: {}, head, body: fakeElement('body'),
@@ -29,7 +29,7 @@ function fakeWindow({search = '', hash = '', parent} = {}) {
         createElement: fakeElement};
     document.addEventListener = listeners(document);
     const win = {listeners: {}, timers: new Map(), nextTimer: 1, posted: [], history: [], document,
-        location: {origin, search, hash},
+        location: {origin, pathname, search, hash, get href() { return origin + this.pathname + this.search + this.hash; }},
         setTimeout(fn, delay) { this.timers.set(this.nextTimer, {fn, delay}); return this.nextTimer++; },
         clearTimeout(id) { this.timers.delete(id); },
         runTimers() {
@@ -38,11 +38,16 @@ function fakeWindow({search = '', hash = '', parent} = {}) {
             timers.forEach(({fn}) => fn());
         },
         postMessage(data, targetOrigin) { this.posted.push({data, targetOrigin}); },
-        fire(type) { (this.listeners[type] || []).forEach((listener) => listener()); }};
+        fire(type) { (this.listeners[type] || []).forEach((listener) => listener()); },
+        // Go to a link, as the browser does: only its location changes
+        goTo(url) {
+            const {pathname, search, hash} = new URL(url, this.location.href);
+            Object.assign(this.location, {pathname, search, hash});
+        }};
     win.addEventListener = listeners(win);
     win.history = {entries: [],
-        pushState(state, title, url) { this.entries.push({push: url}); win.location.search = url; },
-        replaceState(state, title, url) { this.entries.push({replace: url}); win.location.search = url; }};
+        pushState(state, title, url) { this.entries.push({push: url}); win.goTo(url); },
+        replaceState(state, title, url) { this.entries.push({replace: url}); win.goTo(url); }};
     win.parent = parent || win;
     return win;
 }
@@ -66,27 +71,35 @@ test('both hosts have the same interface', () => {
     }
 });
 
-test('standalone: the link is written after a pause, as one history entry', () => {
-    const win = fakeWindow({search: '?query=a'});
+test('standalone: the link is written after a pause, after the #, as one history entry', () => {
+    const win = fakeWindow({hash: '#query=a'});
     const host = MedsyntaxStandaloneHost.create(win);
     host.saveLink(new URLSearchParams('query=ab'));
     host.saveLink(new URLSearchParams('query=abc'));
     assert.deepEqual(win.history.entries, []);
     assert.deepEqual([...win.timers.values()].map(({delay}) => delay), [MedsyntaxStandaloneHost.linkPause]);
     win.runTimers();
-    assert.deepEqual(win.history.entries, [{push: '?query=abc'}]);
+    assert.deepEqual(win.history.entries, [{push: '/index.html#query=abc'}]);
 });
 
 test('standalone: flushLink writes at once, and only a changed link', () => {
-    const win = fakeWindow({search: '?query=a'});
+    const win = fakeWindow({hash: '#query=a'});
     const host = MedsyntaxStandaloneHost.create(win);
     host.flushLink();
     host.saveLink(new URLSearchParams('query=a'));
     host.flushLink();
     host.saveLink(new URLSearchParams('query=b'));
     host.flushLink();
-    assert.deepEqual(win.history.entries, [{push: '?query=b'}]);
+    assert.deepEqual(win.history.entries, [{push: '/index.html#query=b'}]);
     assert.equal(win.timers.size, 0);
+});
+
+test('standalone: the path stays, also under a sub-path or without index.html', () => {
+    const win = fakeWindow({pathname: '/medsyntaxqa/'});
+    const host = MedsyntaxStandaloneHost.create(win);
+    host.saveLink(new URLSearchParams('query=x'));
+    host.flushLink();
+    assert.deepEqual(win.history.entries, [{push: '/medsyntaxqa/#query=x'}]);
 });
 
 test('standalone: a refused link is tried again', () => {
@@ -105,15 +118,15 @@ test('standalone: a refused link is tried again', () => {
     assert.deepEqual([...win.timers.values()].map(({delay}) => delay), [1000]);
     refuse = false;
     win.runTimers();
-    assert.deepEqual(win.history.entries, [{push: '?query=x'}]);
+    assert.deepEqual(win.history.entries, [{push: '/index.html#query=x'}]);
 });
 
 test('standalone: the start-up link replaces the opened one; a dropped link is never written', () => {
-    const win = fakeWindow({search: '?query=a'});
+    const win = fakeWindow({hash: '#query=a'});
     const host = MedsyntaxStandaloneHost.create(win);
     host.saveLink(new URLSearchParams('query=a&querytitle=t'));
     host.replaceStartLink();
-    assert.deepEqual(win.history.entries, [{replace: '?query=a&querytitle=t'}]);
+    assert.deepEqual(win.history.entries, [{replace: '/index.html#query=a&querytitle=t'}]);
     host.saveLink(new URLSearchParams('query=b'));
     host.dropPendingLink();
     win.runTimers();
@@ -121,8 +134,30 @@ test('standalone: the start-up link replaces the opened one; a dropped link is n
     assert.equal(win.history.entries.length, 1);
 });
 
+test('standalone: an older link, with the state in its query string, moves after the # at start-up', () => {
+    const win = fakeWindow({search: '?query=a&querytitle=t'});
+    const host = MedsyntaxStandaloneHost.create(win);
+    assert.equal(host.linkParams(null).toString(), 'query=a&querytitle=t');
+    // The same state: written all the same, without the query string.
+    host.saveLink(host.linkParams(null));
+    host.replaceStartLink();
+    assert.deepEqual(win.history.entries, [{replace: '/index.html#query=a&querytitle=t'}]);
+    assert.equal(win.location.search, '');
+    assert.equal(host.linkParams(null).toString(), 'query=a&querytitle=t');
+});
+
+test('standalone: the state after the # wins over a query string', () => {
+    const win = fakeWindow({search: '?query=old', hash: '#query=new'});
+    const host = MedsyntaxStandaloneHost.create(win);
+    assert.equal(host.linkParams(null).toString(), 'query=new');
+    host.saveLink(new URLSearchParams('query=new'));
+    host.flushLink();
+    // The query string goes, so the state is in one place.
+    assert.deepEqual(win.history.entries, [{push: '/index.html#query=new'}]);
+});
+
 test('standalone: starts from the last state, writes before the page is left or hidden', () => {
-    const win = fakeWindow({search: '?query=a'});
+    const win = fakeWindow({hash: '#query=a'});
     const host = MedsyntaxStandaloneHost.create(win);
     assert.equal(host.linkParams(null).toString(), 'query=a');
     assert.equal(host.linkParams(new URLSearchParams('query=b')).toString(), 'query=b');
@@ -131,7 +166,30 @@ test('standalone: starts from the last state, writes before the page is left or 
     host.saveLink(new URLSearchParams('query=d'));
     win.document.visibilityState = 'hidden';
     win.document.listeners.visibilitychange.forEach((listener) => listener());
-    assert.deepEqual(win.history.entries, [{push: '?query=c'}, {push: '?query=d'}]);
+    assert.deepEqual(win.history.entries, [{push: '/index.html#query=c'}, {push: '/index.html#query=d'}]);
+});
+
+test('standalone: Back, Forward and a link that differs only after the # are each restored once', () => {
+    const win = fakeWindow({hash: '#query=a'});
+    const host = MedsyntaxStandaloneHost.create(win);
+    let restored = 0;
+    host.onHistoryChange(() => restored++);
+    // Back: popstate, then hashchange for the same link
+    win.goTo('#query=b');
+    win.fire('popstate');
+    win.fire('hashchange');
+    assert.equal(restored, 1);
+    // A pasted link that differs only after the #, in a browser that fires only hashchange
+    win.goTo('#query=c');
+    win.fire('hashchange');
+    assert.equal(restored, 2);
+    // Back to a link restored before, after a link was written: restored again
+    host.saveLink(new URLSearchParams('query=d'));
+    host.flushLink();
+    win.goTo('#query=b');
+    win.fire('popstate');
+    win.fire('hashchange');
+    assert.equal(restored, 3);
 });
 
 test('standalone: Back and Forward, no messages, no other scope edits, only standalone set-up', () => {

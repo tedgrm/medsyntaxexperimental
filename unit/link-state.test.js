@@ -10,12 +10,13 @@ import {MedsyntaxLinkState} from '../site/scripts/editor/link-state.js';
 globalThis.LZString = LZString;
 const compressed = (text) => LZString.compressToEncodedURIComponent(text);
 
-// A link state for this query string, and what its host was asked to do
-function linkState(search = '') {
-    const win = {location: {search, href: 'http://127.0.0.1:8080/index.html' + search}};
+// A link state for this link (its query string and #), and what its host was asked to do
+function linkState(link = '') {
+    const {href, search, hash} = new URL(link, 'http://127.0.0.1:8080/index.html');
+    const win = {location: {href, search, hash}};
     const calls = [];
     const host = {
-        linkParams: (latest) => new URLSearchParams(latest || win.location.search),
+        linkParams: (latest) => new URLSearchParams(latest || (hash ? hash.slice(1) : search)),
         saveLink: (queryParams) => calls.push(queryParams.toString()),
         dropPendingLink: () => calls.push('drop'),
     };
@@ -28,9 +29,20 @@ test('read: the text of a parameter', () => {
     assert.equal(link.read('querytitle'), 'Title é');
 });
 
+test('read: after the #, or else in the query string of an older link', () => {
+    const after = '#querytitle=' + compressed('New') + '&query=' + compressed('new');
+    assert.equal(linkState(after).link.read('query'), 'new');
+    assert.equal(linkState(after).link.read('querytitle'), 'New');
+    const both = linkState('?query=' + compressed('old') + '&querytitle=' + compressed('Old') + '#query=' + compressed('new'));
+    // Only the state after the #: the query string is read only without one.
+    assert.equal(both.link.read('query'), 'new');
+    assert.equal(both.link.read('querytitle'), '');
+});
+
 test('read: nothing for a missing, empty or malformed parameter', () => {
-    for (const search of ['', '?query', '?query=', '?query=%E0%A4%A', '?other=1']) {
-        assert.equal(linkState(search).link.read('query'), '', search);
+    for (const link of ['', '?query', '?query=', '?query=%E0%A4%A', '?other=1', '#', '#query=', '#query=%E0%A4%A',
+        '#other=1']) {
+        assert.equal(linkState(link).link.read('query'), '', link);
     }
 });
 

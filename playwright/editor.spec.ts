@@ -29,7 +29,7 @@ test.describe('EDITOR with a PubMed query', () => {
     });
 
     test('stores the query in a shareable URL', async ({page}) => {
-        await expect(page).toHaveURL(/[?&]query=/);
+        await expect(page).toHaveURL(/[#&]query=/);
 
         // Opening the shared link in a new page restores the query. The EDITOR
         // normalises it first (syntaxCheck): line breaks become spaces and, on
@@ -83,7 +83,7 @@ test.describe('EDITOR with an Embase query', () => {
     });
 
     test('stores the query in a shareable URL', async ({page}) => {
-        await expect(page).toHaveURL(/[?&]query=/);
+        await expect(page).toHaveURL(/[#&]query=/);
 
         const normalisedQuery = embaseQuery.replace(/\r?\n|\r/g, ' ').replace(/  +/g, ' ');
         const shared = await page.context().newPage();

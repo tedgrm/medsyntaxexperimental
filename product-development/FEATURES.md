@@ -41,7 +41,7 @@ Medsyntax is a syntax assistant for (medical) search engine queries with a scope
 - Animated demo GIF and quick guide in the help modal
 
 ## Sharing
-- Query and title are compressed (LZString) into the URL, so links are shareable
+- Query and title are compressed (LZString) into the URL, so links are shareable. They are after the `#` (`index.html#query=…&querytitle=…`), which the browser never sends to the server, so a long query no longer gives a 414 or 431. Links from before December 2026 (`?query=…`) keep opening and are rewritten at once, without a Back step. A link that differs only after the `#`, pasted into the address bar, shows its query without loading the page
 - Loading a URL restores the query and title
 - What you type before the scripts have loaded stays, unless the link has a query or title itself
 - The EDITOR writes its link 200 ms after the last key, as one Back step, or at once when you leave the field, finish an action, copy the link or leave the page
@@ -102,7 +102,6 @@ Not covered by the WORKSPACE's references between items (REF in `product-develop
 - [ ] Copy full query doesn't check the combined query against a database: length limits and field syntax can still make it invalid
 - [ ] A chip's tooltip can't be reached with the keyboard, and only its number and colour link it to its card. Not tested with a real screen reader
 - [ ] Apostrophes count as quotes (intended, see Syntax checks): `Crohn's` makes a referenced query "unbalanced", and text between two apostrophes is quoted, so a `#1` in it is no reference
-- [ ] A link of the EDITOR opened directly still has its query and title in its query string: one whose compressed query and title pass about 8 KB (GitHub Pages; 16 KB on `server.js`) gets a 414 or 431. In the WORKSPACE, items have them after the `#`
 - [ ] After over 100 changes in 10 seconds in Safari, or 200 in Chrome, the link lags behind until the browser allows a change again (`createLinkWriter` retries every second); a reload in that time gives an older, but consistent, list
 - [ ] WebKit can stop loading an item's scripts during quick changes; the item now loads again at once (at most three times), but why WebKit stops the loads is not fixed
 
