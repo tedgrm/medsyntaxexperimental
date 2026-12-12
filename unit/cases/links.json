@@ -8,7 +8,7 @@
   ],
   "editor": [
     {
-      "name": "query and querytitle, compressed with LZString, in the query string (2023 until December 2026)",
+      "name": "query and querytitle, compressed with LZString (since 2023)",
       "link": "?querytitle=Foewpg1gzgLgTgQxmA5gSzEA&query=BQCwpghgTgLgBAeQEpwEQGNoBMCWF2oDaMeARgLoCUcAggHIAicANgK4B2A5gFRA",
       "title": "Zoekstrategie",
       "query": "(heart OR \"cardiac\"[tiab]) AND lung*"

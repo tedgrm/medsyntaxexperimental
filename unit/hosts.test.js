@@ -190,6 +190,14 @@ test('standalone: Back, Forward and a link that differs only after the # are eac
     win.fire('popstate');
     win.fire('hashchange');
     assert.equal(restored, 3);
+    // A popstate with the same # (no hashchange follows) leaves nothing behind: a later link to it is shown.
+    win.fire('popstate');
+    assert.equal(restored, 4);
+    win.goTo('#query=e');
+    win.fire('popstate');
+    win.goTo('#query=b');
+    win.fire('hashchange');
+    assert.equal(restored, 6);
 });
 
 test('standalone: Back and Forward, no messages, no other scope edits, only standalone set-up', () => {

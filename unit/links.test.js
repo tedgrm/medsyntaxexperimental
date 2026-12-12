@@ -41,7 +41,7 @@ for (const {name, link, items, database, view} of cases.workspace) {
 }
 
 test('every link format is in the frozen links, and none is left out', () => {
-    assert.ok(cases.editor.some(({link}) => link.startsWith('?query')), 'an EDITOR link with the state in the query string');
+    assert.ok(cases.editor.some(({link}) => link.startsWith('?')), 'an EDITOR link with the state in the query string');
     assert.ok(cases.editor.some(({link}) => link.startsWith('#')), 'an EDITOR link with the state after the #');
     assert.ok(cases.workspace.some(({link}) => link.startsWith('?')), 'a link with the items in the query string');
     assert.ok(cases.workspace.some(({link}) => link.startsWith('#')), 'a link with the items after the #');

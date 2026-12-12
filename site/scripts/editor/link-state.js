@@ -1,7 +1,11 @@
 // The EDITOR's state in its link: the query (query) and its title (querytitle), compressed with LZString
 // (a global). It is after the # (never sent to the server, so no length gives a 414 or 431); links from before
-// December 2026 have it in the query string, which is read when the link has nothing after a #. No DOM: everything else
-// comes from the window and the host (hosts/) passed in.
+// December 2026 have it in the query string (stateInLink). No DOM: everything else comes from the window and the host
+// (hosts/) passed in.
+//
+// stateInLink(location)  the part of a link that holds the state, without its ? or #: after the # when that has a
+//                        query or querytitle, or else the query string (older links, and a # added to one: #top).
+//                        The one place that decides it, also for hosts/standalone-host.js.
 //
 // create(win, host) →
 //   read(name)     the text of a parameter of the link ('' for none or a broken one)
@@ -28,16 +32,18 @@ export const MedsyntaxLinkState = (() => {
         }
     }
 
+    function stateInLink(location) {
+        const hash = (location.hash || '').slice(1);
+        return /(^|&)query(title)?(=|&|$)/.test(hash) ? hash : (location.search || '').replace(/^\?/, '');
+    }
+
     function create(win, host) {
         // The last state saved (URLSearchParams); the link can be behind it
         let latest = null;
         let restoring = false;
 
-        // After the #: the newest links. Older ones have it in the query string, which is read only without a #, as
-        // the hosts' linkParams do.
         function read(name) {
-            const hash = win.location.hash || '';
-            const value = urlParam(hash.length > 1 ? hash : win.location.search || '', name);
+            const value = urlParam('?' + stateInLink(win.location), name);
             return LZString.decompressFromEncodedURIComponent(value || '') || '';
         }
 
@@ -76,5 +82,5 @@ export const MedsyntaxLinkState = (() => {
         };
     }
 
-    return {create};
+    return {create, stateInLink};
 })();
