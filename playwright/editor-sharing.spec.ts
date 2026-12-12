@@ -54,6 +54,14 @@ test.describe('EDITOR sharing', () => {
         expect(await page.evaluate(() => history.length)).toBe(length + 1);
     });
 
+    test('an older link with a # added (#top) still opens its query', async ({page}) => {
+        await page.goto(await makeLink(page, 'lung NOT cancer', 'Lungs', true) + '#top');
+
+        await expect(queryBox(page)).toHaveValue('lung NOT cancer');
+        await expect(page.locator('#query-title1')).toHaveValue('Lungs');
+        await expect.poll(() => new URL(page.url()).search).toBe('');
+    });
+
     test('the link keeps the query and title after the #, with no query string', async ({page}) => {
         await page.locator('#query-title1').fill('Heart search');
         await enterQuery(page, 'heart AND lung');

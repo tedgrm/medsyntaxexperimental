@@ -16,7 +16,7 @@ function linkState(link = '') {
     const win = {location: {href, search, hash}};
     const calls = [];
     const host = {
-        linkParams: (latest) => new URLSearchParams(latest || (hash ? hash.slice(1) : search)),
+        linkParams: (latest) => new URLSearchParams(latest || MedsyntaxLinkState.stateInLink(win.location)),
         saveLink: (queryParams) => calls.push(queryParams.toString()),
         dropPendingLink: () => calls.push('drop'),
     };
@@ -37,6 +37,18 @@ test('read: after the #, or else in the query string of an older link', () => {
     // Only the state after the #: the query string is read only without one.
     assert.equal(both.link.read('query'), 'new');
     assert.equal(both.link.read('querytitle'), '');
+});
+
+test('stateInLink: after the # only when it holds query or querytitle', () => {
+    const at = (link) => MedsyntaxLinkState.stateInLink(new URL(link, 'http://host/index.html'));
+    assert.equal(at('?query=a#querytitle=b'), 'querytitle=b');
+    assert.equal(at('?query=a#query='), 'query=');
+    // A # added to an older link (an anchor, a tool) leaves its state in the query string.
+    assert.equal(at('?query=a&querytitle=b#top'), 'query=a&querytitle=b');
+    assert.equal(at('?query=a#queryx=1'), 'query=a');
+    assert.equal(at('?query=a#'), 'query=a');
+    assert.equal(at(''), '');
+    assert.equal(at('?ws=1#querytitle=t&query=a'), 'querytitle=t&query=a');
 });
 
 test('read: nothing for a missing, empty or malformed parameter', () => {
