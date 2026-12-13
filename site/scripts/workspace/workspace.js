@@ -14,6 +14,7 @@ import {MedsyntaxProtocol} from '../infra/protocol.js';
 import {MedsyntaxUrlState} from '../infra/url-state.js';
 import {renumberText, resolveQueries} from '../references.js';
 import {MedsyntaxItemList} from './item-list.js';
+import {failLoading, finishLoading, startLoading} from './item-loading.js';
 import {unfinishedEditIsOpen} from './unfinished-edit.js';
 import {wipNoticeIsOpen} from './wip-notice.js';
 
@@ -220,7 +221,13 @@ export function createItem(queryString) {
                     </span>
                 </div>
             </div>
-            <div class="item-editor" id="item_editor_${id}"></div>
+            <div class="item-editor" id="item_editor_${id}">
+                <div class="item-loading" hidden>
+                    <span class="item-loading-busy" hidden><span class="spinner" aria-hidden="true"></span>Loading…</span>
+                    <span class="item-loading-failed" role="alert" hidden>This query didn't load.
+                        <button class="btn" data-part="reload">Reload page</button></span>
+                </div>
+            </div>
         </div>`;
 
     const frame = document.createElement('iframe');
@@ -240,9 +247,12 @@ export function createItem(queryString) {
             return;
         }
         showMissingItem(item);
-        if (item.element.classList.contains('is-missing')) {
+        // Its page is gone, or it still has no EDITOR that works after the retries.
+        if (item.element.classList.contains('is-missing') || !MedsyntaxDirectCalls.ofItem(frame.contentWindow)) {
+            failLoading(item);
             return;
         }
+        finishLoading(item);
         frame.contentWindow.addEventListener('wheel', stopCentering, {passive: true});
         sendItemState(item);
         sendToItem(item, 'setTitle', part(item, 'title').value);
@@ -288,11 +298,14 @@ function showMissingItem(item) {
 }
 
 // A button, so open scope edits are settled first (unfinished-edit.js).
-document.getElementById('reload-workspace').addEventListener('click', () => {
+document.getElementById('reload-workspace').addEventListener('click', reloadWorkspace);
+
+// With the newest state of every item in the link. Also the button of a card that didn't load (item-loading.js).
+function reloadWorkspace() {
     items.forEach(currentQueryString);
     writeLink();
     window.location.reload();
-});
+}
 
 // An item that isn't ready has no state we can read, but its query box is there and takes text.
 function keepTypedQuery(item, itemWindow) {
@@ -342,6 +355,7 @@ function setFrameSource(item) {
     }
     frame.setAttribute('src', '../index.html?ws=' + item.id + '#' + item.queryString);
     if (place) {
+        startLoading(item);
         place.insertBefore(frame, next);
     }
 }
@@ -356,6 +370,7 @@ function itemOf(element) {
 
 // Put an item in the list at this position. This (re)loads its iframe, and no other.
 export function placeItem(item, position) {
+    startLoading(item);
     const next = items[position];
     items.splice(position, 0, item);
     document.getElementById('item-list').insertBefore(item.element, next ? next.element : null);
@@ -792,6 +807,9 @@ document.getElementById('item-list').addEventListener('click', (event) => {
     }
     const item = itemOf(button);
     switch (button.dataset.part) {
+        case 'reload':
+            reloadWorkspace();
+            break;
         case 'edit':
             editQuery(item);
             break;
