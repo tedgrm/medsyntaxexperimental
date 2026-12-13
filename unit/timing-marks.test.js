@@ -1,0 +1,113 @@
+// Unit tests for the timing of the moments the user waits for (site/scripts/infra/timing-marks.js), without a browser:
+// npm run unit-test. Each window is a fake with its own performance timeline; all share one clock, as in a browser.
+
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {MedsyntaxTimingMarks} from '../site/scripts/infra/timing-marks.js';
+
+const {start, end, cancel, record, durations, startPrefix} = MedsyntaxTimingMarks;
+
+// The time since the epoch, in ms, that the test sets
+const clock = {now: 0};
+
+// A window with a performance timeline: user timing marks only. timeOrigin: when its page started.
+function fakeWindow(timeOrigin = 0) {
+    let marks = [];
+    const performance = {
+        timeOrigin,
+        now: () => clock.now - timeOrigin,
+        mark(name, {detail} = {}) {
+            marks.push({name, entryType: 'mark', startTime: clock.now - timeOrigin, detail: structuredClone(detail)});
+        },
+        getEntriesByName: (name, type) => marks.filter((mark) => mark.name === name && (!type || type === 'mark')),
+        getEntriesByType: (type) => (type === 'mark' ? [...marks] : []),
+        clearMarks(name) {
+            marks = name === undefined ? [] : marks.filter((mark) => mark.name !== name);
+        },
+    };
+    return {performance, startMarks: () => marks.filter((mark) => mark.name.startsWith(startPrefix))};
+}
+
+test('a wait that ends is recorded with its duration, and its start mark is gone', () => {
+    const win = fakeWindow();
+    clock.now = 0;
+    start(win, 'itemReady', 3);
+    clock.now = 250;
+    assert.equal(end(win, 'itemReady', 3), 250);
+    assert.deepEqual(durations(win), [{name: 'itemReady', key: 3, ms: 250}]);
+    assert.deepEqual(win.startMarks(), []);
+});
+
+test('waits with another name or key are apart', () => {
+    const win = fakeWindow();
+    clock.now = 0;
+    start(win, 'itemReady', 1);
+    clock.now = 10;
+    start(win, 'itemReady', 2);
+    start(win, 'references');
+    clock.now = 30;
+    assert.equal(end(win, 'itemReady', 2), 20);
+    assert.equal(end(win, 'itemReady', 1), 30);
+    assert.equal(end(win, 'references'), 20);
+});
+
+test('a second start keeps the first, unless restart', () => {
+    const win = fakeWindow();
+    clock.now = 0;
+    start(win, 'itemReady', 1);
+    clock.now = 100;
+    start(win, 'itemReady', 1);
+    clock.now = 300;
+    assert.equal(end(win, 'itemReady', 1), 300);
+
+    start(win, 'link');
+    clock.now = 400;
+    start(win, 'link', '', {restart: true});
+    clock.now = 650;
+    assert.equal(end(win, 'link'), 250);
+});
+
+test('an end without a start, or after cancel, records nothing', () => {
+    const win = fakeWindow();
+    assert.equal(end(win, 'itemState'), null);
+    start(win, 'itemReady', 1);
+    cancel(win, 'itemReady', 1);
+    assert.equal(end(win, 'itemReady', 1), null);
+    assert.deepEqual(durations(win), []);
+});
+
+test('a start in another window counts on the common clock, and is recorded where it ends', () => {
+    // The WORKSPACE's page started 5 s earlier than the item's: their own times differ by 5000.
+    const workspace = fakeWindow(1000);
+    const item = fakeWindow(6000);
+    clock.now = 6100;
+    start(item, 'itemState'); // the WORKSPACE puts it in the item's timeline
+    clock.now = 6180;
+    assert.equal(end(item, 'itemState'), 80);
+
+    clock.now = 6500;
+    start(workspace, 'databaseWarnings', 7);
+    clock.now = 6600;
+    assert.equal(end(item, 'databaseWarnings', 7, workspace), 100);
+    assert.deepEqual(durations(workspace), []);
+    assert.deepEqual(durations(item).map(({name}) => name), ['itemState', 'databaseWarnings']);
+});
+
+test('only the newest 200 durations are kept', () => {
+    const win = fakeWindow();
+    for (let ms = 1; ms <= 205; ms++) {
+        record(win, 'visualisation', '', ms);
+    }
+    const kept = durations(win);
+    assert.equal(kept.length, 200);
+    assert.equal(kept[0].ms, 6);
+    assert.equal(kept.at(-1).ms, 205);
+});
+
+test('a window without a performance timeline (gone, or a fake one) is no error', () => {
+    const win = {};
+    assert.doesNotThrow(() => start(win, 'link'));
+    assert.equal(end(win, 'link'), null);
+    assert.doesNotThrow(() => cancel(win, 'link'));
+    assert.equal(record(win, 'visualisation', '', 5), 5);
+});

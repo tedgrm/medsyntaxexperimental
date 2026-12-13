@@ -23,6 +23,7 @@
 //   setUpStandalone(setup)    run setup only in an EDITOR opened directly
 
 import {MedsyntaxLinkState} from '../editor/link-state.js';
+import {MedsyntaxTimingMarks} from '../infra/timing-marks.js';
 
 export const MedsyntaxStandaloneHost = (() => {
     // Not on every key: Safari allows 100 history changes in 10 seconds, and each step would be a Back step.
@@ -45,12 +46,14 @@ export const MedsyntaxStandaloneHost = (() => {
             }
             if (pendingLink === win.location.pathname + win.location.hash && !win.location.search) {
                 pendingLink = null;
+                MedsyntaxTimingMarks.cancel(win, 'link');
                 return;
             }
             try {
                 win.history.pushState(null, null, pendingLink);
                 pendingLink = null;
                 shownHref = win.location.href;
+                MedsyntaxTimingMarks.end(win, 'link');
             } catch (error) {
                 // The browser refused (too many changes): try again; the rendering goes on.
                 linkTimer = win.setTimeout(writeLink, 1000);
@@ -64,12 +67,15 @@ export const MedsyntaxStandaloneHost = (() => {
             },
             saveLink(queryParams) {
                 pendingLink = win.location.pathname + '#' + queryParams.toString();
+                // Timed from the last change to the link that is written (../infra/timing-marks.js)
+                MedsyntaxTimingMarks.start(win, 'link', '', {restart: true});
                 win.clearTimeout(linkTimer);
                 linkTimer = win.setTimeout(writeLink, linkPause);
             },
             flushLink: writeLink,
             replaceStartLink() {
                 win.clearTimeout(linkTimer);
+                MedsyntaxTimingMarks.cancel(win, 'link');
                 if (pendingLink !== null) {
                     try {
                         win.history.replaceState(null, null, pendingLink);
@@ -82,6 +88,7 @@ export const MedsyntaxStandaloneHost = (() => {
             },
             dropPendingLink() {
                 win.clearTimeout(linkTimer);
+                MedsyntaxTimingMarks.cancel(win, 'link');
                 pendingLink = null;
             },
             // Back and Forward fire popstate, and then hashchange when the # changed: that is restored once. A link

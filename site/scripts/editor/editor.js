@@ -10,6 +10,7 @@ import {MedsyntaxWorkspaceHost} from '../hosts/workspace-host.js';
 import {MedsyntaxClipboard} from '../infra/clipboard.js';
 import {MedsyntaxDirectCalls} from '../infra/direct-calls.js';
 import {MedsyntaxProtocol} from '../infra/protocol.js';
+import {MedsyntaxTimingMarks} from '../infra/timing-marks.js';
 import {MedsyntaxRenderTree} from '../ui/render-tree.js';
 import {MedsyntaxScopeEditor} from '../ui/scope-editor.js';
 import {MedsyntaxWarningsView} from '../ui/warnings-view.js';
@@ -225,6 +226,8 @@ export function syntaxCheck(sourceElementId, targetElementId, force) {
             + "These quote signs have been replaced with regular single quote signs.");
     }
     str = cleaned.text;
+    // Timed from here, after the alerts, which wait for the user (../infra/timing-marks.js)
+    const checkStarted = performance.now();
 
     editorLink.save('query', str);
 
@@ -245,6 +248,7 @@ export function syntaxCheck(sourceElementId, targetElementId, force) {
     $("#query-input1").val(str);
     stringLatestString = str; // after clean-up, as it is now in the query box
     announceRendered();
+    MedsyntaxTimingMarks.record(window, 'visualisation', '', performance.now() - checkStarted);
     if (force) {
         // A finished action: leaving the box, a scope edit, the demo. Typing waits for a pause.
         editorHost.flushLink();

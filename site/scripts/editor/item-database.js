@@ -5,6 +5,7 @@
 import {MedsyntaxRules} from '../core/rules/index.js';
 import {MedsyntaxDatabases} from '../databases.js';
 import {MedsyntaxProtocol} from '../infra/protocol.js';
+import {MedsyntaxTimingMarks} from '../infra/timing-marks.js';
 import {findReferences} from '../references.js';
 import {MedsyntaxWarningsView} from '../ui/warnings-view.js';
 import {editorHost} from './editor.js';
@@ -46,14 +47,15 @@ function drawDatabaseFindings() {
 
 // A database (id or null) from the WORKSPACE: in itemState, or at once when it renumbers this item's references
 // (renumberItemReferences). Which words are references can change with it (Ovid: 1, EBSCO: S1).
+// A change of database in the WORKSPACE is timed until here, also when it was this one already (timing-marks.js).
 export function setItemDatabase(database) {
-    if (database === itemDatabase) {
-        return;
+    if (database !== itemDatabase) {
+        itemDatabase = database;
+        databaseWarnings.dataset.database = database || '';
+        drawDatabaseFindings();
+        drawReferences();
     }
-    itemDatabase = database;
-    databaseWarnings.dataset.database = database || '';
-    drawDatabaseFindings();
-    drawReferences();
+    MedsyntaxTimingMarks.end(window, 'databaseWarnings');
 }
 
 // Only in an item (hosts/workspace-host.js)

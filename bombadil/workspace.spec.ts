@@ -3,11 +3,13 @@
 // every state it reaches. Run it with `npm run bombadil-workspace` while `npm start` serves the site.
 
 import {always, eventually, extract} from '@antithesishq/bombadil';
-import {actions, getFingerprint, weighted} from '@antithesishq/bombadil/browser';
+import {actions, getFingerprint, registerCustomAction, weighted} from '@antithesishq/bombadil/browser';
 import {defaultActions} from '@antithesishq/bombadil/browser/defaults';
 // Bombadil's own helpers for its default clicks; available at runtime, but not in the package's type exports
 // @ts-ignore
 import {ClickablePoints, Viewport, isVisible, queryAll} from '@antithesishq/bombadil/browser/dom';
+import {MedsyntaxTimingMarks} from '../site/scripts/infra/timing-marks.js';
+import {calibration, catchesUp, overBudget, staysRight, withinBudget, workspaceBound} from './timing.ts';
 
 // No uncaught exceptions, unhandled rejections, console errors or HTTP error codes.
 export * from '@antithesishq/bombadil/browser/defaults/properties';
@@ -17,9 +19,22 @@ export * from '@antithesishq/bombadil/browser/defaults/properties';
 // The WORKSPACE's own page, not another page of the site that exploration reached
 const onWorkspace = extract((state) => state.document.getElementById('item-list') !== null);
 
+// '#e6194b' as the browser writes a colour in a style: 'rgb(230, 25, 75)'
+function rgb(hex: string) {
+    const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
+    return match ? `rgb(${match.slice(1).map((part) => parseInt(part, 16)).join(', ')})` : hex.trim();
+}
+
 // Per item, in the order of the list: its badge, its title field, and what its EDITOR shows (null while its page
 // isn't there or hasn't started). An open scope edit is the dynamic input, except the blank input of an empty item
 // (as hasOpenScopeEdit in editor/main.js).
+//  - loading: the WORKSPACE is loading it (a start of itemReady in its timeline, infra/timing-marks.js); ready: its
+//    EDITOR offered its direct calls and the WORKSPACE has finished loading it; failed, missing: what the card shows
+//  - cardColor, itemColor: --item-color of the card and inside the item; itemTheme: the item's data-theme
+//  - treeLabel: the item's label (editor/item.js: its title, or Query <number>)
+//  - database: the database the item checks against (#warnings-database); visualisation: its text without spaces,
+//    null during a scope edit
+//  - references: the reference chips in the visualisation: the number, and the colour of the chip drawn over it
 const itemsOnPage = extract((state) => [...state.document.querySelectorAll('#item-list > li.item')].map((li) => {
     const frame = li.querySelector('iframe') as HTMLIFrameElement | null;
     const doc = frame?.contentDocument ?? null;
@@ -27,13 +42,45 @@ const itemsOnPage = extract((state) => [...state.document.querySelectorAll('#ite
     const dynamic = doc?.getElementById('dynamic-input') as HTMLTextAreaElement | null;
     const blankEmptyInput = Boolean(dynamic && dynamic.classList.contains('empty-query-input')
         && dynamic.value.trim() === '');
+    const element = li as HTMLElement;
+    const id = element.id.replace('li_item_', '');
+    const loading = state.window.performance
+        .getEntriesByName(MedsyntaxTimingMarks.startPrefix + 'itemReady:' + id, 'mark').length > 0;
+    const offered = Boolean((frame?.contentWindow as any)?.medsyntaxItemCalls);
+    const target = doc?.getElementById('medsyntax-target1') ?? null;
+    const drawn = [...(doc?.querySelectorAll('#item-refs .drawn-ref') ?? [])] as HTMLElement[];
     return {
+        id,
         badge: li.querySelector('[data-part="badge"]')?.textContent ?? '',
         title: (li.querySelector('[data-part="title"]') as HTMLInputElement | null)?.value ?? '',
         query: box ? box.value : null,
         openScopeEdit: Boolean(dynamic) && !blankEmptyInput,
+        loading,
+        ready: offered && !loading,
+        failed: element.dataset.loading === 'failed',
+        missing: element.classList.contains('is-missing'),
+        cardColor: element.style.getPropertyValue('--item-color').trim(),
+        itemColor: doc?.documentElement?.style.getPropertyValue('--item-color').trim() ?? '',
+        itemTheme: doc?.documentElement?.dataset.theme ?? '',
+        treeLabel: doc?.getElementById('item-tree')?.getAttribute('aria-label') ?? null,
+        database: (doc?.getElementById('warnings-database') as HTMLElement | null)?.dataset.database ?? null,
+        visualisation: !target || target.querySelector('.dynamic-input') ? null
+            : (target.textContent ?? '').replace(/\s+/g, ''),
+        references: [...(target?.querySelectorAll('.item-ref') ?? [])].map((chip, position) => ({
+            key: Number((chip as HTMLElement).dataset.key),
+            problem: chip.classList.contains('has-problem'),
+            color: drawn[position]?.style.backgroundColor ?? '',
+        })),
     };
 }));
+
+// The WORKSPACE's colour theme (currentTheme of workspace/color-mode.js, a classic script) and database choice
+const workspaceTheme = extract((state) => {
+    const currentTheme = (state.window as any).currentTheme;
+    return typeof currentTheme === 'function' ? String(currentTheme()) : null;
+});
+const chosenDatabase = extract((state) =>
+    (state.document.getElementById('database-choice') as HTMLSelectElement | null)?.value ?? null);
 
 // The items in the link (infra/url-state.js): after the #, items=<one JSON array, compressed with LZString>, each item
 // an array of [name, text] pairs with its query and querytitle as plain text. Older links (the first one opened can
@@ -101,6 +148,74 @@ export const linkFollowsItems = always(
     }).within(15, 'seconds'),
 );
 
+// --- Loading and timing properties (timing.ts) ---
+
+const readyItems = () => itemsOnPage.current.map((item, position) => ({item, position}))
+    .filter(({item}) => item.ready);
+
+// Every card's item gets ready, or the card says it didn't load: none keeps loading (its own limit is 20 s,
+// workspace/item-loading.js).
+export const itemsGetReady = catchesUp(() => itemsOnPage.current.every((item) => item.ready || item.failed), 25);
+
+// Against the dev server, which has every file, no card fails to load and no item's page is gone.
+export const noItemFailsOnHealthyServer = always(() => itemsOnPage.current.every((item) => !item.failed && !item.missing));
+
+// An item that isn't ready is one the WORKSPACE is loading (again, on purpose: a move, a repair, a database change),
+// or one that failed: a ready item never drops back to not ready by itself (an iframe that navigates or reloads).
+export const readyItemStaysReady = always(() => itemsOnPage.current.every((item) =>
+    item.ready || item.loading || item.failed || item.missing));
+
+// Each ready item looks like its card: its colour, its theme, and its label (its title, or Query <number>).
+const itemsLookLikeTheirCards = () => readyItems().every(({item, position}) =>
+    item.itemColor === item.cardColor
+    && (workspaceTheme.current === null || item.itemTheme === workspaceTheme.current)
+    && (item.treeLabel === null || item.treeLabel === (item.title.trim() || 'Query ' + (position + 1))));
+export const itemLooksLikeItsCard = catchesUp(itemsLookLikeTheirCards, workspaceBound);
+
+// Each reference chip without a problem has the colour of the card it refers to, and that card is there.
+const referencesMatchTheirItems = () => readyItems().every(({item}) => item.references.every((chip) => {
+    if (chip.problem) {
+        return true;
+    }
+    const card = itemsOnPage.current[chip.key - 1];
+    return Boolean(card) && chip.color === rgb(card.cardColor);
+}));
+export const referencesFollowTheirItems = catchesUp(referencesMatchTheirItems, workspaceBound);
+
+// Each ready item checks against the WORKSPACE's database ('' for none).
+export const databaseWarningsFollowDb = catchesUp(() => chosenDatabase.current === null || readyItems().every(
+    ({item}) => item.database === null || item.database === chosenDatabase.current), workspaceBound);
+
+// Each ready item's visualisation catches up with its query box: the same text, spaces aside.
+export const visualisationFollowsQuery = catchesUp(() => readyItems().every(({item}) =>
+    item.visualisation === null || item.query === null
+    || item.visualisation === item.query.replace(/\s+/g, '')), workspaceBound);
+
+// No late message overwrites a newer view: once right, the cards' look and the chips stay right for a second, as long
+// as what they should show stays the same.
+const whatTheCardsShow = () => JSON.stringify({
+    theme: workspaceTheme.current,
+    database: chosenDatabase.current,
+    items: itemsOnPage.current.map((item) => [item.id, item.ready, item.cardColor, item.title, item.query]),
+});
+export const itemLookStaysRight = staysRight(itemsLookLikeTheirCards, whatTheCardsShow);
+export const referencesStayRight = staysRight(referencesMatchTheirItems, whatTheCardsShow);
+
+// Budgets
+const itemReadyOverBudget = overBudget('itemReady');
+export const itemReadyWithinBudget = withinBudget(itemReadyOverBudget);
+const itemStateOverBudget = overBudget('itemState');
+export const itemStateWithinBudget = withinBudget(itemStateOverBudget);
+const referencesOverBudget = overBudget('references');
+export const referencesWithinBudget = withinBudget(referencesOverBudget);
+const databaseWarningsOverBudget = overBudget('databaseWarnings');
+export const databaseWarningsWithinBudget = withinBudget(databaseWarningsOverBudget);
+const visualisationOverBudget = overBudget('visualisation');
+export const visualisationWithinBudget = withinBudget(visualisationOverBudget);
+
+// While calibrating: shows the worst durations of each state (timing.ts)
+export const calibrationReport = calibration();
+
 // --- Actions ---
 
 // Typing goes to whatever has the focus, also a field inside an item. Bombadil's default typing only types when a
@@ -145,8 +260,22 @@ const clickVisualisation = actions(() => visualisationPoints.current.map(({finge
     Click: {fingerprint, point},
 })));
 
+// Chooses a database (or none) in the WORKSPACE's database choice, as a user would: Bombadil's default actions don't
+// change a <select>. Its position in the list: 0 is No database.
+const chooseDatabase = registerCustomAction('chooseDatabase', async (document: Document, window: Window, position: number) => {
+    const choice = document.getElementById('database-choice') as HTMLSelectElement | null;
+    if (!choice || choice.options.length === 0) {
+        return;
+    }
+    choice.selectedIndex = position % choice.options.length;
+    choice.dispatchEvent(new Event('change', {bubbles: true}));
+});
+const changeDatabase = actions(() => (onWorkspace.current
+    ? [0, 1, 2, 3, 4].map((position) => chooseDatabase(position)) : []));
+
 export const workspaceActions = weighted([
     [3, defaultActions],
     [3, typeInItem],
     [2, clickVisualisation],
+    [1, changeDatabase],
 ]);
