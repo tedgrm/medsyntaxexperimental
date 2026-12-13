@@ -145,6 +145,8 @@ If the user just says "index.html", ask which one they mean, unless the context 
 
 After changing anything in `site/`, `playwright/`, `playwright.config.js` or `server.js`, run the tests **in Chromium only**: `npm run pw-test -- --project=chromium`. Run **all browsers** (`npm run pw-test`) only before committing such changes, or when the user asks. Make sure everything passes. Commits that touch none of these (docs only, for example) need no test run.
 
+**Before every push to `main`**, `/.test-everything` must have passed on exactly the commit being pushed, whatever the push changes (docs only included). A commit added after the run needs a new run. Only the user starts `/.test-everything`, so when asked to push `main` without a passing run on that commit in the conversation, don't push: ask the user to run it first, and push once it passes.
+
 ## Conventions
 
 - **Always make edits on a temporary feature branch.** Before the first edit of a task, check for uncommitted changes (`git status -sb`), run `git fetch origin main`, and create a new branch from the latest `main`: `git switch --no-track -c feature/<short-task-name> origin/main`. If local `main` has commits that aren't on `origin/main`, or uncommitted changes block the switch, ask the user first. Stay on it for the rest of that task, and check the branch again before committing, because the user may switch it in between. Don't merge, push or delete the branch unless the user asks. Leave uncommitted changes that aren't yours alone.
