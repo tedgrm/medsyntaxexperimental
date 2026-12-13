@@ -131,3 +131,4 @@ The open points of the JavaScript's structure. The details are in [Open points](
 - [ ] The MedSyntax Framework's check for empty brackets, which was left out
 - [ ] Undo/redo for scope edits
 - [ ] Test the WORKSPACE with a real screen reader (VoiceOver, NVDA)
+- [ ] Working offline once loaded: editing items that are already loaded works without a network, but adding, moving or repairing an item loads its EDITOR in an iframe again, and so does a reload. With no service worker, that depends on the browser's HTTP cache (GitHub Pages: about 10 minutes), so offline the card can show "This query didn't load." (its query stays in the list and the link). A service worker that caches the site's files would fix it. To decide: how it fits the versioned deploys (`deploy/version-site.js`), so an old version never stays cached, and how to test it (Playwright offline mode). Not tested offline yet
