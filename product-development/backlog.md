@@ -18,6 +18,7 @@ Not covered by the WORKSPACE's references between items (REF in `product-develop
 - [ ] Run Playwright tests in GitHub Actions
 - [ ] Bombadil: more properties for the EDITOR and the WORKSPACE (Back and Forward restoring the query; warnings that match the query beyond brackets and quotes)
 - [ ] Bombadil: more exploration in parallel, with the experimental `bombadil browser fuzz` (`--parallelism`, `--swarm`, short runs with `--time-limit-run`; `bombadil browser shrink` for a failing trace). First a trial by hand (EDITOR at parallelism 4, WORKSPACE at 3, 10 minutes each, nothing else running): CPU and memory, false timing violations (`linkFollowsItems`), whether `--reproduce` still replays. Then npm scripts `bombadil-fuzz` and `bombadil-fuzz-workspace` (the current scripts stay for `/.test-everything`), traces in a git-ignored folder, maybe a skill `/.bombadil-fuzz`, and CLAUDE.md updated. Not part of `/.test-everything`. To decide: how long a run (10 or 30 minutes, overnight), and both pages or the WORKSPACE first
+- [ ] Diagnose excessively long tasks while a user runs the software and edits queries (EDITOR and WORKSPACE): find what blocks the page and why, e.g. with the browser's performance profiler and long queries or many items. `infra/timing-marks.js` and the Bombadil timing budgets already measure some waits
 
 ## Code quality
 - [ ] Remove or reduce commented-out `console.log` calls
