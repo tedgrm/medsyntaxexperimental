@@ -19,10 +19,9 @@ export const lastActionNavigates = extract((state) => ['Back', 'Forward', 'Reloa
 export const editorBound = 3;
 // WORKSPACE: itemState and references reached an item in at most 130 ms, a database change in 9 ms: 38 times.
 export const workspaceBound = 5;
-// WORKSPACE: an item gets ready, or its card says it didn't load. Under fuzz, Bombadil's interception kept items
-// loading for 7 to 10 seconds, so this is only 2.5 times; more gains nothing, because the WORKSPACE itself gives up on
-// an item after 20 seconds (workspace/item-loading.js). A failure under fuzz is Bombadil's stall until its trace shows
-// otherwise.
+// WORKSPACE: one load of an item ends: the item gets ready, or its card says it didn't load. Under fuzz, Bombadil's
+// interception kept items loading for 7 to 10 seconds, so this is only 2.5 times; more gains nothing, because the
+// WORKSPACE itself gives up on a load after 20 seconds (workspace/item-loading.js).
 export const itemReadyBound = 25;
 
 // From every state, condition holds within the bound (seconds), or a navigation comes first. The wait ends at a
@@ -33,8 +32,17 @@ export const itemReadyBound = 25;
 // must not end its own wait. That gives the page the time to Bombadil's next state on top of the bound, usually
 // under a second; a hang still fails, because the bound is far below a fuzz run's length.
 export function catchesUp(condition: () => boolean, seconds: number) {
-    return always(() => condition()
-        || next(eventually(() => condition() || lastActionNavigates.current).within(seconds, 'seconds')));
+    return catchesUpWith(() => (condition() ? null : condition), seconds);
+}
+
+// The same, for a wait that depends on the state it starts in: pending() says, in each state, what is still to do,
+// as a check that it is done (it can keep what this state holds), or null when nothing is.
+export function catchesUpWith(pending: () => (() => boolean) | null, seconds: number) {
+    return always(() => {
+        const done = pending();
+        return done === null
+            || next(eventually(() => done() || lastActionNavigates.current).within(seconds, 'seconds'));
+    });
 }
 
 // Once right, it stays right for a second, as long as what it should show stays the same (expected, as a string):
