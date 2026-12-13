@@ -1,8 +1,10 @@
 # Offline caching with a service worker
 
-Requirements, agreed on 2026-12-13. **Not built.** Build after `feature/loading-state-fixes` is merged: both change how an item loads.
+Requirements, agreed on 2026-12-13. **Built** (`site/sw.js`, `playwright/offline.spec.ts`). The experiment of step 1 passed: in Chromium, Firefox and WebKit the worker served the sandboxed iframes, with the server stopped and in Playwright's offline mode.
 
 ## Why
+
+Before the worker:
 
 An item of the WORKSPACE is an iframe that loads the EDITOR. Adding, duplicating, moving or repairing an item loads it again, and so does a reload of the page. Offline, that depends on the browser's HTTP cache, which we don't control (GitHub Pages: about 10 minutes), so a card can show "This query didn't load." Editing items that are already loaded needs no network. None of this has been tested offline yet.
 
@@ -25,7 +27,7 @@ An item of the WORKSPACE is an iframe that loads the EDITOR. Adding, duplicating
 - **jQuery from code.jquery.com is cached too.** Otherwise a hanging connection makes each item wait for three CDNs in turn.
 - **A new worker takes over at once**, also in open tabs and on the first visit, so a first visit is covered without a reload. Safe, because each version keeps its own files.
 - **A card that didn't load doesn't retry by itself** when the connection returns: Reload page is there.
-- **A way out:** a replacement `sw.js` that deletes the caches and unregisters itself, kept in the repo and tested.
+- **A way out:** a replacement `sw.js` (`tools/remove-sw.js`) that deletes the caches and unregisters itself, kept in the repo and tested.
 
 ## Build order
 

@@ -4,6 +4,7 @@
 // fixed names, a browser could combine files of two deploys. In the copy:
 // - scripts/ is scripts-<version>/. Modules import each other with relative paths, so they stay together.
 // - our stylesheets are <name>-<version>.css.
+// - sw.js, the service worker, has the version, and so a cache of its own.
 // - the EDITOR is there twice: as index.html, and as index-<version>.html, which the WORKSPACE of this version loads
 //   in its items. So a WORKSPACE and its items are always of the same version.
 // The addresses of the pages stay the same. site/ itself is not changed. No dependencies beyond Node itself.
@@ -37,7 +38,7 @@ function ownFiles(folder) {
 function withVersion(text, version) {
     return text
         .replace(/(["'`](?:\.{1,2}\/)*)scripts\//g, `$1scripts-${version}/`)
-        .replace(/(["'`](?:\.{1,2}\/)*[\w-]+)\.css(?=["'`])/g, `$1-${version}.css`)
+        .replace(/(["'`](?:\.{1,2}\/|[\w-]+\/)*[\w-]+)\.css(?=["'`])/g, `$1-${version}.css`)
         .replace(/(["'`](?:\.{1,2}\/)*index)\.html(?=\?ws=)/g, `$1-${version}.html`);
 }
 
@@ -65,7 +66,18 @@ function problems(output, version) {
     if (!files.some(({file, text}) => file.endsWith('.js') && text.includes(`'../index-${version}.html?ws='`))) {
         found.push(`no script loads items from '../index-${version}.html?ws='`);
     }
-    return found;
+    return found.concat(serviceWorkerProblems(output, version));
+}
+
+// The service worker caches what its list says: a missing file stops its install, and a file that isn't listed isn't
+// there offline.
+function serviceWorkerProblems(output, version) {
+    const text = fs.readFileSync(path.join(output, 'sw.js'), 'utf8');
+    const list = text.match(/const files = \[([^\]]*)\]/);
+    if (!list || !text.includes(`const version = '${version}';`)) return ['sw.js has no version or no list of files'];
+    return [...list[1].matchAll(/'([^']+)'/g)]
+        .filter(([, file]) => !fs.existsSync(path.join(output, file)))
+        .map(([, file]) => `sw.js: ${file} does not exist`);
 }
 
 const [outputArgument, version] = process.argv.slice(2);
@@ -84,6 +96,9 @@ for (const file of ownFiles(output)) {
     if (file.endsWith('.css')) fs.renameSync(file, file.replace(/\.css$/, `-${version}.css`));
 }
 fs.copyFileSync(path.join(output, 'index.html'), path.join(output, `index-${version}.html`));
+const worker = path.join(output, 'sw.js');
+fs.writeFileSync(worker, fs.readFileSync(worker, 'utf8')
+    .replace("const version = 'dev';", `const version = '${version}';`));
 
 const found = problems(output, version);
 if (found.length) fail('the site is not complete:\n  ' + found.join('\n  '));
