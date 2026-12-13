@@ -5,6 +5,7 @@
 // they use each other only inside functions, and main.js calls their set-ups.
 
 import {MedsyntaxProtocol} from '../infra/protocol.js';
+import {MedsyntaxTimingMarks} from '../infra/timing-marks.js';
 import {MedsyntaxScopeEditor} from '../ui/scope-editor.js';
 import {MedsyntaxWarningsView} from '../ui/warnings-view.js';
 import {clearQuery, editorHost, scopeEditor, setEditMode, updateTitle} from './editor.js';
@@ -110,6 +111,7 @@ export const setUpItem = () => editorHost.setUpItem(() => {
         document.documentElement.style.setProperty('--item-color', state.color);
         document.documentElement.dataset.theme = state.theme;
         updateTreeLabel();
+        MedsyntaxTimingMarks.end(window, 'itemState');
     });
     onMessage('focusItem', () => selectTopNode());
     onMessage('setTitle', (title) => {

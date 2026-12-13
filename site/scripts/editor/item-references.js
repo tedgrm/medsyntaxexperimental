@@ -3,6 +3,7 @@
 
 import {MedsyntaxDatabases} from '../databases.js';
 import {MedsyntaxProtocol} from '../infra/protocol.js';
+import {MedsyntaxTimingMarks} from '../infra/timing-marks.js';
 import {findReferences, referenceKey, referenceText, referencesBeforeComma, renumberText, renumberedKey}
     from '../references.js';
 import {MedsyntaxWarningsView} from '../ui/warnings-view.js';
@@ -186,5 +187,6 @@ export const setUpItemReferences = () => editorHost.setUpItem(() => {
         knownReferences = references;
         knownWarning = warning;
         drawReferences();
+        MedsyntaxTimingMarks.end(window, 'references');
     });
 });

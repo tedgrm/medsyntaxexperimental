@@ -11,6 +11,7 @@
 import {MedsyntaxDatabases} from '../databases.js';
 import {MedsyntaxDirectCalls} from '../infra/direct-calls.js';
 import {MedsyntaxProtocol} from '../infra/protocol.js';
+import {MedsyntaxTimingMarks} from '../infra/timing-marks.js';
 import {MedsyntaxUrlState} from '../infra/url-state.js';
 import {renumberText, resolveQueries} from '../references.js';
 import {MedsyntaxItemList} from './item-list.js';
@@ -165,6 +166,7 @@ export function refreshReferences() {
         const sent = JSON.stringify(message);
         if (item.loaded && item.sentReferences !== sent) {
             item.sentReferences = sent;
+            MedsyntaxTimingMarks.start(item.frame.contentWindow, 'references');
             sendToItem(item, 'references', message);
         }
     });
@@ -523,6 +525,10 @@ function sendToItem(item, type, payload) {
 
 function sendItemState(item) {
     const position = items.indexOf(item);
+    if (item.loaded) {
+        // Timed in the item's own timeline (../infra/timing-marks.js); the item ends it when it has applied it.
+        MedsyntaxTimingMarks.start(item.frame.contentWindow, 'itemState');
+    }
     sendToItem(item, 'itemState', {
         color: itemColor(position), number: position + 1, theme: currentTheme(), database: chosenDatabaseId(),
     });
@@ -908,6 +914,9 @@ showDatabaseSub();
 // The database whose form the references in the queries have (#1, Ovid 1, EBSCO S1).
 let databaseOfReferences = chosenDatabaseId();
 databaseChoice.addEventListener('change', () => {
+    // Until each item's database warnings follow (editor/item-database.js; ../infra/timing-marks.js)
+    items.filter((item) => item.loaded)
+        .forEach((item) => MedsyntaxTimingMarks.start(item.frame.contentWindow, 'databaseWarnings'));
     showDatabaseSub();
     const from = databaseOfReferences;
     const to = chosenDatabaseId();
