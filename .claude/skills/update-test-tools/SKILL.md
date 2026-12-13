@@ -24,6 +24,14 @@ It prints each tool's old and new version, and whether Node is the newest releas
 
 Run every step of `.claude/skills/test-everything/SKILL.md` exactly as written there (unit tests, Bombadil on the EDITOR and the WORKSPACE, all Playwright tests in all browsers), and report as it says. Also when nothing was updated: the tools' date then says the tests pass with them.
 
+One exception to it: always restart the dev server, so every test runs against this branch's `server.js` and `site/`. Before Bombadil, if a server already answers on port 8080 (the check there prints `200`), stop it:
+
+```bash
+lsof -ti tcp:8080 -sTCP:LISTEN | xargs kill
+```
+
+Wait until the check no longer prints `200`, then start `npm start` in the background and wait until it prints `200` again. Stop this server (by its own task or process id) when all steps are done, as for a server you started yourself.
+
 New browsers can change the screenshots: report failures of `editor-layout.spec.ts` and `workspace-layout.spec.ts` as possible changes of the browser, and never run `--update-snapshots` unless the user asks. Bombadil's commands are experimental: when a Bombadil step fails because of the command itself (an unknown option, a changed output), say that the CLI changed, apart from violations.
 
 ## 4. Date
