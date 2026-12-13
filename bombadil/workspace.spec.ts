@@ -267,8 +267,11 @@ const chooseDatabase = registerCustomAction('chooseDatabase', async (document: D
     choice.selectedIndex = position % choice.options.length;
     choice.dispatchEvent(new Event('change', {bubbles: true}));
 });
+// As many positions as the list has, so every database is chosen. An extractor, because the list is the page's.
+const databaseCount = extract((state) => (state.document.getElementById('database-choice') as HTMLSelectElement | null)
+    ?.options.length ?? 0);
 const changeDatabase = actions(() => (onWorkspace.current
-    ? [0, 1, 2, 3, 4].map((position) => chooseDatabase(position)) : []));
+    ? Array.from({length: databaseCount.current}, (_, position) => chooseDatabase(position)) : []));
 
 export const workspaceActions = weighted([
     [3, defaultActions],
