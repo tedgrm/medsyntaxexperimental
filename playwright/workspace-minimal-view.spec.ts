@@ -6,7 +6,7 @@ import {
     linkState, reopenWithLinkParams,
 } from './helpers';
 
-// The WORKSPACE's minimal view (product-development/workspace-minimal-view.md): a View switch, Full or Minimal, in
+// The WORKSPACE's minimal view (product-development/WORKSPACE-MINIMAL-VIEW.md): a View switch, Full or Minimal, in
 // the header. Minimal has no button that changes the list; queries and titles stay editable. view=minimal in the link.
 
 const A = {title: 'A', query: 'heart OR lung'};

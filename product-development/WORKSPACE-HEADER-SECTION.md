@@ -1,6 +1,6 @@
 # WORKSPACE header section: requirements
 
-Status: **built** (2026-12-11). See [As built](#as-built). It adds to [workspace-ux.md](workspace-ux.md) and [workspace-minimal-view.md](workspace-minimal-view.md); where it changes one of their requirements, it says so.
+Status: **built** (2026-12-11). See [As built](#as-built). It adds to [WORKSPACE-UX.md](WORKSPACE-UX.md) and [WORKSPACE-MINIMAL-VIEW.md](WORKSPACE-MINIMAL-VIEW.md); where it changes one of their requirements, it says so.
 
 ## Goal
 
@@ -50,7 +50,7 @@ The WORKSPACE's header takes up a lot of space and attention: the tool links, Vi
 
 | ID | Requirement | Priority |
 |---|---|---|
-| HDR-12 | Tab reaches, in order: the work-in-progress button, "Report an issue", View, Database, the section's toggle, and, if it is open, its links, Colours and the two help toggles. Enter and Space on the toggle open and collapse it; the focus stays on the toggle. The navigation keys of keyboard-navigation.md do nothing in the header, as now (KEY-2). | Must |
+| HDR-12 | Tab reaches, in order: the work-in-progress button, "Report an issue", View, Database, the section's toggle, and, if it is open, its links, Colours and the two help toggles. Enter and Space on the toggle open and collapse it; the focus stays on the toggle. The navigation keys of KEYBOARD-NAVIGATION.md do nothing in the header, as now (KEY-2). | Must |
 | HDR-13 | Escape with the focus inside the open section (a link, Colours, a help toggle, the number-keys switch or anything in the help) collapses the section and puts the focus on its toggle. The help disclosures keep their state (HDR-6). While the Colours dropdown's list is open, Escape only closes that list, as in any dropdown. Escape on the toggle itself, or anywhere outside the section, does what it does now. | Must |
 | HDR-14 | The digits select items from the header as from anywhere outside a text field (unless switched off), also with the focus on the section's toggle. | Must |
 | HDR-15 | Minimal view shows the same section, in the same state, at the same place. This changes VIEW-10: the colour dropdown and the tool links are in the section in both views. | Must |
@@ -96,4 +96,4 @@ Written before building.
 - HDR-8: set the `open` attribute before the first paint. `site/scripts/workspace/color-mode.js` is a classic script in the head that does this for `data-theme`; the section's state can be read the same way (a small classic head script, or a data attribute on `<html>` that CSS uses until the module sets `open`). A `toggle` listener writes the state.
 - HDR-13: one `keydown` listener on the section; the WORKSPACE's own key handlers in `workspace.js` must not act on that Escape too. Whether an open `<select>` list keeps its Escape from the page differs per browser and OS: check it in all three, and if the listener does see it, ignore the Escape that closed the list.
 - The unfinished-edit guard (`workspace/unfinished-edit.js`) catches clicks on `button` and the view radios only, so the toggle (`summary`) and Colours (`select`) already pass by it (HDR-10).
-- CLAUDE.md, `workspace-ux.md` (STYLE-1) and `workspace-minimal-view.md` (VIEW-1, VIEW-10) need a line pointing here once it is built.
+- CLAUDE.md, `WORKSPACE-UX.md` (STYLE-1) and `WORKSPACE-MINIMAL-VIEW.md` (VIEW-1, VIEW-10) need a line pointing here once it is built.

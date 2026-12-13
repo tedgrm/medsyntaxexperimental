@@ -5,7 +5,7 @@ import {
     unfinishedEditDialog, waitForItems, workspaceItem,
 } from './helpers';
 
-// The WORKSPACE header's section "Links, colours & help" (product-development/workspace-header-section.md): the tool
+// The WORKSPACE header's section "Links, colours & help" (product-development/WORKSPACE-HEADER-SECTION.md): the tool
 // links, Colours, Keyboard keys manual and Scope editor manual, collapsed for a new visitor and remembered in the browser. View,
 // Database and "Report an issue" stay visible. The numbers are its scenarios.
 

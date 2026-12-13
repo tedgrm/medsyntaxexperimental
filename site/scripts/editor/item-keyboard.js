@@ -1,5 +1,5 @@
 // Keyboard navigation in an item (an EDITOR embedded in the WORKSPACE, ?ws=<id>).
-// See product-development/keyboard-navigation.md. Does nothing in an EDITOR that is opened directly.
+// See product-development/KEYBOARD-NAVIGATION.md. Does nothing in an EDITOR that is opened directly.
 //
 // The item has its own tree: the whole query (or the item itself, if its query is empty or has an error),
 // its scopes, and the scopes inside them. A scope is
