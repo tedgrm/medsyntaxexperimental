@@ -14,7 +14,7 @@
 const version = 'dev';
 const cachePrefix = 'medsyntax-';
 const cacheName = cachePrefix + version;
-const cachedVersions = 10; // as many as the deploy keeps online (deploy/build.sh)
+const cachedVersions = 11; // as many as the deploy keeps online: the new one and the last 10 (deploy/build.sh)
 const networkWait = 3000;
 const jqueryWait = 10000;
 const jquery = 'https://code.jquery.com/jquery-3.6.0.js';
