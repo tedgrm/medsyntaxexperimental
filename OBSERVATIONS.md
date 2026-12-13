@@ -12,3 +12,6 @@ OBSERVATIONS
   - Example-based testing for happy flows: for all the things you want to happen
   - Property-based testing for all the things you didn’t think of: all the possibilities for unhappy paths
   - Bombadil temporal properties: `always(P)` checks an invariant across explored states; `always(eventually(Q).within(t))` checks that `Q` becomes true within `t` from each state.
+  - Will Wilson, Co-founder & CEO at Antithesis (https://antithesis.com/)  CONJECTURE: The optimal distribution for finding bugs in a generic* computer program is to sample bit strings with weighting inversely proportional to the Kolmogorov complexity of the string.
+    - \* Written by human beings (or LLMs trained on human code), for a business purpose.
+    - Kolmogorov complexity: the length of the shortest program that produces a given string. A string with a pattern has a low one (a million zeros: "print 0 a million times"); a random string has a high one (the shortest program is about as long as the string itself). So the conjecture favours simple, structured inputs (repeats, edge values, short sequences) over random noise. It can't be computed exactly, only approximated, for example by how well a string compresses.
