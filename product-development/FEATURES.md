@@ -17,45 +17,63 @@ Medsyntax is a syntax assistant for (medical) search engine queries with a scope
   - Proximity/NEAR operators
   - Embase-style field syntax
 - Colour or greyscale display mode
-- Menu with contact, issues, licence, the MedSyntax Framework and the WORKSPACE, the last two also as links next to the menu button (not in items); the WORKSPACE header links to the EDITOR, the MedSyntax Framework and the issues
+- Menu with contact, issues, licence, the MedSyntax Framework, the WORKSPACE and PicoMedSyntax, the MedSyntax Framework and the WORKSPACE also as links next to the menu button (not in items); the WORKSPACE header links to www.medsyntax.org (as "MedSyntax Editor"), the MedSyntax Framework and the issues
 
 ## Syntax checks (warnings)
 - Unbalanced `(` / `)` brackets
 - Unbalanced `[` / `]` brackets
 - Odd number of quote signs. Apostrophes count as single quotes, on purpose: `Crohn's disease` gets this warning, and in `Crohn's AND Parkinson's` the text between them is quoted
 - Duplicate `OR` / `AND` operators
+- `AND`, `OR` or `NOT` without a search term before or after it (`AND heart`, `heart AND OR lung`, `(heart OR)`). At the very end of the query only once the query box is left, not while typing. Not `AND NOT`, which is right in Scopus (see Database checks), nor a word with a field tag (`OR[tiab]`)
 - Ambiguous mixing of `AND` and `OR` at the same bracket level
+
+### Database checks (WORKSPACE only)
+- One database for the whole WORKSPACE, chosen in its header: PubMed, Embase, Ovid, CINAHL (EBSCO), MEDLINE (EBSCO), PsycINFO (Ovid), PsycINFO (EBSCO), Cochrane Library, Web of Science, Scopus or Europe PMC. Saved in the link (after the `#`) as `db=<id>`; "No database" (the default, and every link without `db`) runs no checks and leaves `db` out of the link
+- Each item checks its query against it, with one warning per kind and the spot in the query: syntax from another database, unknown field codes, wildcards the database doesn't have, proximity without a number, `AND NOT` (Scopus) versus `NOT`, lower-case operators in PubMed, a missing field tag in Web of Science (not for a query with references)
+- Ported from the "database choice" of the MedSyntax Framework (the `Medsyntax-Framework` branch of mrgtverleg-lgtm/MedsyntaxQA): `site/scripts/databases.js`, shown by `site/scripts/editor/item-database.js`
 
 ## Scope-driven editor
 - Hover over the visualisation to pick the scope of an edit (highlighted)
 - Click to open a dynamic input field for that scope
 - `Enter` confirms the edit; clicking outside cancels it
+- A button pressed while a scope edit is open first asks about it: Accept edit, Discard edit or Keep editing (`unfinished-edit.js`; in the WORKSPACE for every item with an open edit)
+- In the WORKSPACE only one scope edit is open at a time: starting one in another item, or typing in an empty item's input, first asks about the open one with the same dialog (ITEM-19; tests: `workspace-one-scope-edit.spec.ts`)
 - Animated demo GIF and quick guide in the help modal
 
 ## Sharing
-- Query and title are compressed (LZString) into the URL, so links are shareable
+- Query and title are compressed (LZString) into the URL, so links are shareable. They are after the `#` (`index.html#query=…&querytitle=…`), which the browser never sends to the server, so a long query no longer gives a 414 or 431. Links from before December 2026 (`?query=…`) keep opening and are rewritten at once, without a Back step. A link that differs only after the `#`, pasted into the address bar, shows its query without loading the page
 - Loading a URL restores the query and title
+- What you type before the scripts have loaded stays, unless the link has a query or title itself
 - The EDITOR writes its link 200 ms after the last key, as one Back step, or at once when you leave the field, finish an action, copy the link or leave the page
 - Copy-query and copy-link buttons (clipboard)
 
 ## WORKSPACE (MedSyntaxMulti)
-- A list of queries (items), each an embedded EDITOR, kept in one shareable link
-- A work-in-progress warning (experimental v0.1, links may not open in later versions) as a modal, once per browser tab; the "v0.1 · work in progress" link in the header shows it again
+- A list of queries (items), each an embedded EDITOR, kept in one shareable link: after its `#`, which the browser never sends to the server, so a long WORKSPACE no longer gives a 414 or 431 when it is opened or reloaded; all items compressed once together, so links are 2 to 3 times shorter than before. Links from before (the items in the query string) keep opening and are rewritten
+- Old links keep opening: frozen links of every format the EDITOR and the WORKSPACE ever wrote are tested (`unit/cases/links.json`, `unit/links.test.js`, `playwright/links-compatibility.spec.ts`)
+- A work-in-progress warning (experimental v0.2, links may not open in later versions) as a modal, once per browser tab; the "v0.2 · work in progress" link in the header shows it again. It links to the GitHub issues (for now `tedoutlook/medsyntaxqa/issues`), and has a 🦀 in its title
 - Add, duplicate, move, collapse, clear the query, and remove (after a confirmation) with Undo, without disturbing other items
 - New workspace: opens an empty WORKSPACE in a new tab
 - Edit, copy and clear query in the card header; the card's buttons are icons (Lucide) with their text in tooltips, without a More menu
-- The classic look of the EDITOR (light grey, whitesmoke, Tahoma, dark orange hover) with a charcoal accent, also in dark mode
+- The classic look of the EDITOR (light grey, whitesmoke, Tahoma, dark orange hover) with a charcoal accent, also in dark mode, where the visualisation and an empty item's input are on dark paper
 - Title per item in its card header, and a Show example button with four PICO queries while every item is clear
-- Number and colour per item; a switch for system, light, dark or greyscale colours, remembered in the browser
+- Items and the header fill the width of the window, also when zoomed out (no maximum width)
+- Number and colour per item; a dropdown for light (the default), dark, greyscale or system colours, next to the database choice, remembered in the browser
 - The query box shows while editing; otherwise only the visualisation
+- An empty item has no query box but the scope editor's input: Enter enters the query, Escape, Tab or a click outside cancels, unbalanced brackets or quotes keep it open (tests: `workspace-empty-item.spec.ts`)
 - Opening the page or loading an example leaves nothing selected; a number key or Tab starts keyboard navigation
 - Keyboard navigation through items and scopes, and scope editing without a mouse
+- 9 item colours (badge and card border), contrasting with their neighbours and repeating after item 9, so the digit keys 1–9 each pick a different colour
+- "Scope editor manual" fold-out below "Keyboard keys manual" in the header: the EDITOR's animated manual (`medsyntax_demo_1.gif`) and a three-step quick guide
 - Selecting an item selects its whole query as a scope; Enter edits it in the scope editor
 - The keyboard marker has dashes and a glow in the item's colour; the glow pulses when the selection moves
 - The query that the keyboard selects is centered in the viewport
 - Typing a query's number selects it, from anywhere except a text field (can be limited to navigation mode)
 - Combine items: `#1 AND (#3 OR #7)` refers to other items, as coloured chips. References follow their item when items are moved, added or removed; Copy full query copies the combined query, and Show a multiline search example shows how
+- References in the syntax of the chosen database: Ovid (and PsycINFO via Ovid) writes `1`, EBSCO `S1`, the others `#1`. `#1` is seen as a reference in every database. Choosing a database with another form rewrites the references in every item (and ends a pending Undo); renumbering and the multiline example use the database's form. A `#1` typed in Ovid or EBSCO is a red chip with a warning ("Ovid writes a reference as 1") and blocks Copy full query, until renumbering, opening the link or another database rewrites it. In Ovid a bare number is a reference only if neither neighbour is a plain word: `1 OR 2`, `(1 AND diabetes)`, `1 adj3 2` and `limit 1 to english` are, `type 2 diabetes` is not (a `#1` between words stays `#1` when Ovid is chosen). In every database a comma or semicolon right after a reference (`#1, #2`) makes it none, with a hint to write OR or AND (tests: `workspace-reference-syntax.spec.ts`)
 - Items without a title and query are dropped on reload
+- Each card shows "Loading…" with a spinner while its EDITOR loads (opening, reloading, adding, duplicating, moving, a retry), only once that takes longer than 300 ms; the spinner stands still with reduced motion. A card that doesn't load (after the three retries, after 20 seconds, or when its page is gone) says "This query didn't load." with a Reload page button; an EDITOR that arrives later after all replaces the message. A card whose item has a query shows that query at once, as plain text under the status (never HTML, hidden from screen readers), so it never shows an empty query box whose typed text the start-up would overwrite; the spinner joins after 300 ms, and a long query is cut off with a fade. An empty item has no cover in its first 300 ms, and what is typed in it then is kept (tests: `workspace-loading.spec.ts`, `script-loading.spec.ts`)
+- A View switch in the header, Full or Minimal: minimal hides every button that changes the list (card buttons, Add, examples, Undo), expands collapsed items and keeps queries and titles editable. Saved in the link (after the `#`) as `view=minimal`; every link without it opens in full (tests: `workspace-minimal-view.spec.ts`)
+- A collapsible section "Links, colours & help" in the header with the tool links, Colours, Keyboard keys manual and Scope editor manual; View, Database and "Report an issue" stay visible. Collapsed for a new visitor, then remembered in the browser, like its two help panels; Escape inside it collapses it (tests: `workspace-header-section.spec.ts`)
 
 ## Embedding
 - iframe-resizer support for embedding in other pages
@@ -63,78 +81,20 @@ Medsyntax is a syntax assistant for (medical) search engine queries with a scope
 ## Tooling
 - jQuery fallbacks in the EDITOR and WORKSPACE: code.jquery.com, then jsDelivr, then cdnjs, then a local copy; the CDN files are checked with an SRI hash
 - Playwright end-to-end tests (`npm run pw-test`, `npm run pw-test-ui`), also as Claude Code skills (`/.pw-test-chromium`, `/.pw-test-all`, `/.pw-test-gui`, `/.pw-codegen`, `/.pw-report`)
+- Property-based testing of the EDITOR with Bombadil (`npm run bombadil`, `bombadil/editor.spec.ts`): random clicks, typing, scope edits, Back, Forward and Reload, with checks for script errors, one scope edit at most, and a link that keeps up with the query. Also of the WORKSPACE (`npm run bombadil-workspace`, `bombadil/workspace.spec.ts`), with its items: one scope edit at most in all items, always an item, badges numbered in order, and a link that keeps up with every item's query and title
+- Liveness properties in both Bombadil specs (`bombadil/liveness.ts`): the view catches up, within generous bounds (at least 5 times the worst seen, except for an item getting ready: the WORKSPACE itself gives up after 20 s), so a failure means "stuck", not "slow". The visualisation, the bracket and quote warnings and the link catch up with the query (3 s; EDITOR), and in the WORKSPACE the link follows every item, each item looks like its card (colour, theme, label), its reference chips have the colours of their items, its database warnings follow `db` (5 s), every item gets ready or says it didn't load (25 s), no card fails against the dev server, and a ready item never drops back to not ready by itself. A wait ends at Back, Forward or Reload, and the new page gets a new one from the first state Bombadil records on it. The look of items and their chips also stays right for a second once right, so no late message overwrites a newer view
+- Fuzzing of both pages with Bombadil's experimental `bombadil browser fuzz` (`npm run bombadil-fuzz`, `npm run bombadil-fuzz-workspace`, skill `/.bombadil-fuzz`): many short runs, 3 browsers at once, with swarm testing, 5 minutes per page, with the same spec per page as the single runs. Any violation or run error fails it; only the traces of failing runs are kept (`bombadil-traces/`, git-ignored). Part of `/.test-everything`, so of the gate before every push to `main`
+- Timing tests in Playwright (`npm run pw-timing`, `playwright/timing.spec.ts`): the pages measure the waits the user notices themselves (`site/scripts/infra/timing-marks.js`), and each is tested normal and heavy (the 28-line Embase strategy) in Chromium, Firefox and WebKit against budgets (`playwright/timing-budgets.ts`): rendering a query (100 ms), writing the EDITOR's link after typing stops (500 ms, of which the app waits 200), an item getting ready (3 s), and `itemState`, `references` and a database change reaching the items (200 ms each). Calibrated with `TIMING_CALIBRATE=1`; part of `/.test-everything`
+- A smoke test of the published EDITOR on www.medsyntax.org, run by hand after an upload (`npm run smoke`, skill `/.medsyntax.org-smoke-test`, `playwright/smoke.spec.ts`): load, a query with a warning, a scope edit that fixes it, reload; fails on any error or failed request, and tells which commit is live
+- Weekly updates of the test tools: `npm run update-test-tools` updates Playwright and its browsers, Bombadil and `@types/node`, and checks Node (`.nvmrc`); the skill `/.update-test-tools` does that on a new branch and runs every test, and the pre-commit hook warns when the last update (`tools/test-tools-updated`) is more than 7 days old
+- A build of the site on the Desktop, to upload to another web server by hand (Claude Code skill `/.build-desktop`, which runs `deploy/build.sh`)
 - Claude Code hooks that report how long each shell command took (`.claude/settings.json`, needs `jq`)
-- GitHub Pages deployment via `.github/workflows/static.yml` (publishes only `site/`)
+- GitHub Pages deployment via `.github/workflows/static.yml` (publishes only `site/`, with the commit in the names of scripts, stylesheets and item pages, so browsers don't mix files of two versions, also in a WORKSPACE that stays open: `deploy/`)
+- The WORKSPACE asks to reload when the page of an item is gone (a tab that has been open for more than 10 deploys); queries are kept
 - Qodana code analysis config
-- `site/workspace/`: MedSyntaxMulti experimental version (v0.1), see WORKSPACE above
+- `site/workspace/`: MedSyntaxMulti experimental version (v0.2), see WORKSPACE above
 
----
+## Offline
+- After one visit, the site keeps working when the connection is lost or hangs: items can be added, duplicated and moved, and both pages reloaded (a service worker, `site/sw.js`). Online, a new version shows at once
 
-## TODO
-
-### Bugs / code questions
-- [x] EDITOR scrolled sideways on narrow screens (375px): the title box (`size="100"`) and the hidden 400px copy tooltips were wider than the screen, and without a viewport tag phones zoomed out a 980px layout. Fixed with `max-width` on `.query-title` and `.tooltiptext` and a viewport meta tag (tests: `editor-layout.spec.ts` "no horizontal page scroll at 375px wide")
-- [x] WORKSPACE dropped new empty items on reload. First fixed by restoring every item; since the new WORKSPACE UX, clear items are dropped on purpose (ITEM-10 in `product-development/workspace-ux.md`)
-- [x] Alerts were blocked in WORKSPACE items (the iframes' `sandbox` lacked `allow-modals`), so an invalid scope edit gave no message
-- [x] Clear button: hide syntax warnings, and reset `stringLatestString` so re-entering the same query renders it again (`clearButtonFunc` in `site/index.html`; tests in `editor-controls.spec.ts`)
-- [ ] Verify the `savedLatestInputTime !== latestInputTime` check in `afterParseFunction` actually works (`site/index.html` TODO)
-- [x] `site/scripts/key-commands.js` was a stub (only `console.log`s): removed; the keys are in `site/scripts/editor/item-keyboard.js`
-- [x] Typing in the query box during a scope edit did not update the visualisation; it now renders the query and cancels the edit (`syntaxCheck` in `site/index.html`; tests: `editor-edge-cases.spec.ts` "during a scope edit")
-- [ ] EDITOR bugs with a `test.fail` test in `playwright/editor-edge-cases.spec.ts` (remove that line when fixed):
-  - [ ] **Security (XSS):** HTML in a query, also from a shared link, runs as code (`innerHTML`, unescaped)
-  - [x] Fast typing in Safari stopped rendering: over 100 history changes in 10 seconds (`updateUrl` called `replaceState` and `pushState` per key). The EDITOR now writes its link after a 200 ms pause (`writeEditorLink`; test: "typing fast")
-  - [x] Terms were not recognised if they started with a symbol or non-ASCII letter, or were a one-letter last term (`vitamin AND D`, `#1 AND #2`, `é AND écart`), and such a last term was left out of the scope; `syntaxParser` now makes any remaining text a term (tests: "terms")
-  - [x] Brackets inside quotes gave a false bracket warning (`"smile :)"`); the bracket checks now leave out quoted text (tests: "smile")
-  - [x] Wrongly ordered brackets that balance gave no warning (`(heart))((lung)`, `([)]`), and the scope editor accepted them; every closing bracket must now close the last open one of its kind (tests: "(heart))((lung)", "interleaved", "wrong order")
-  - [ ] Misplaced operators give no warning (`AND heart`, `heart AND`, `heart AND OR lung`, `heart NOT NOT lung`)
-  - [x] Operators between tabs or non-breaking spaces were not recognised; these now become regular spaces (tests: "is recognised")
-  - [ ] HTML, entities and `___` are changed in the visualisation, and can be lost when a scope edit is confirmed
-  - [x] The Back button changed the link but not the query; Back and Forward now show the query and title of the link (`restoreFromLink` in `editor.js`; test: "the Back button", not run yet)
-  - [x] A link with malformed percent-encoding stopped the start-up code; such a parameter is now read as empty (`getParameterByName` in `editor.js`; test: "malformed percent-encoding")
-  - [ ] Emptying the query box by hand does not bring back the demo button
-
-### Known risks: # references
-Not covered by the WORKSPACE's references between items (REF in `product-development/workspace-ux.md`):
-- [ ] `#` numbers that aren't seen as references (`#1[tiab]`, ranges as `#1-#3`) are not rewritten, so they silently point to the wrong line after a move
-- [ ] In existing links, and in a strategy pasted from elsewhere, `#1` means item 1, also if it meant another line. A strategy pasted below other items refers to the wrong ones
-- [ ] The browser's own undo (Cmd/Ctrl+Z) in a query box or scope edit may not work well after a rewrite, and can bring old numbers back (not tested)
-- [ ] Moving an item closes the scope edit open in it, and loses what wasn't confirmed (already so before references)
-- [ ] Once Undo is no longer possible, a missing reference (`#2?`) can only be retyped
-- [ ] Copy full query doesn't check the combined query against a database: length limits and field syntax can still make it invalid
-- [ ] A chip's tooltip can't be reached with the keyboard, and only its number and colour link it to its card. Not tested with a real screen reader
-- [ ] Apostrophes count as quotes (intended, see Syntax checks): `Crohn's` makes a referenced query "unbalanced", and text between two apostrophes is quoted, so a `#1` in it is no reference
-- [ ] After over 100 changes in 10 seconds in Safari the link lags behind; a reload in that time gives an older, but consistent, list
-- [ ] WebKit can stop loading an item's scripts during quick changes (already so before references). The item then loads again after about 1.5 seconds, at most three times; what was typed in it in that time can be lost
-
-### Testing
-- [x] Add EDITOR edge-case tests: `playwright/editor-edge-cases.spec.ts`
-- [x] Remove `playwright/example.spec.ts`, after moving its tests:
-  - "Medsyntax has title": already covered by `editor-controls.spec.ts` (exact title) and `editor-sharing.spec.ts`
-  - "Demo query and custom input render combined medsyntax output" → `editor-scope.spec.ts` ("editing a nested scope in the demo query")
-  - "Workspace page loads with its scripts" → `workspace.spec.ts` ("loads its scripts without errors")
-- [x] Add tests for the bracket warnings `( )` and `[ ]`: `playwright/editor-warnings.spec.ts`
-- [x] Add tests for the other syntax warnings (quotes, duplicate/ambiguous operators): `editor-warnings.spec.ts`
-- [x] Add tests for URL sharing (query/title restored from link): `editor-sharing.spec.ts`
-- [x] Add tests for copy buttons, clear button and greyscale mode: `editor-controls.spec.ts`
-- [x] Add tests for cancelling an edit (click outside the dynamic input): `playwright/editor-scope.spec.ts`
-- [x] Add tests for the WORKSPACE: `playwright/workspace.spec.ts`
-- [ ] Run Playwright tests in GitHub Actions
-- [x] Enable all browsers again: the `chromium` and `firefox` projects in `playwright.config.js` run next to `webkit`
-- [x] Refresh `editor-with-warning-chromium-darwin.png` and `editor-with-warning-firefox-darwin.png` (they showed the old double bracket warning)
-
-### Code quality
-- [x] Move inline `<script>` blocks from `site/index.html` into separate JS files
-- [ ] Give generic functions clearer names (e.g. `myFunction`, `myForm`, `myRadios`)
-- [x] Add an SRI hash to the CDN `<script>`s
-- [ ] Remove or reduce commented-out `console.log` calls
-
-### Docs / housekeeping
-- [ ] Update `README.md` (still says "medsyntaxexperimental"; add usage and dev instructions)
-- [ ] Document how `site/workspace/` (MedSyntaxMulti) relates to the main app
-
-### Ideas
-- [ ] Support more search engine syntaxes (PubMed, Ovid, etc.)
-- [ ] Undo/redo for scope edits
-- [x] New look and better item management in the WORKSPACE: undo for Remove, move, duplicate, collapse (requirements: `product-development/workspace-ux.md`)
-- [x] Accessibility: keyboard navigation for the WORKSPACE and its scope editor (requirements: `product-development/keyboard-navigation.md`)
-- [ ] Test the WORKSPACE with a real screen reader (VoiceOver, NVDA)
+The TODO list and known risks are in [BACKLOG.md](BACKLOG.md).

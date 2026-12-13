@@ -1,33 +1,72 @@
 // An EDITOR embedded in the WORKSPACE (?ws=<id>), called an item: what it shows, and its messages.
 // Does nothing in an EDITOR that is opened directly.
+//
+// The item modules import each other in a circle. That works in any order, because importing them starts nothing:
+// they use each other only inside functions, and main.js calls their set-ups.
 
-// Send a message to the WORKSPACE (not to ourselves, when the item is opened outside of it).
-function sendToWorkspace(type, payload) {
-    if (ws && window.parent !== window) {
-        window.parent.postMessage({status: 'success', type, payload}, window.location.origin);
+import {MedsyntaxProtocol} from '../infra/protocol.js';
+import {MedsyntaxTimingMarks} from '../infra/timing-marks.js';
+import {MedsyntaxScopeEditor} from '../ui/scope-editor.js';
+import {MedsyntaxWarningsView} from '../ui/warnings-view.js';
+import {clearQuery, editorHost, scopeEditor, setEditMode, updateTitle} from './editor.js';
+import {emptyInputMayFocus, selectTopNode, setEditedPath, updateTreeLabel} from './item-keyboard.js';
+
+// The query box shows only while it has the focus, and when there is nothing to visualise.
+export const queryBoxElement = document.getElementById('query-input1');
+export let queryBoxFocused = false;
+let queryBoxOpen = false;
+
+// An empty item has no query box, but the input of a scope edit (scopeEditor.createInput), in the visualisation:
+// Enter confirms, Escape, Tab or a click outside cancels. Emptying the query box itself keeps the box until
+// it is left.
+export function updateQueryView() {
+    const isEmpty = queryBoxElement.value.trim() === '';
+    if (isEmpty && !queryBoxFocused) {
+        queryBoxOpen = false;
+    }
+    const showEmptyInput = isEmpty && !queryBoxFocused;
+    queryBoxElement.hidden = !(queryBoxOpen || MedsyntaxWarningsView.structureIsBroken());
+    const target = document.getElementById('medsyntax-target1');
+    target.hidden = isEmpty && !showEmptyInput;
+    if (showEmptyInput && !scopeEditor.input()) {
+        const input = scopeEditor.createInput('');
+        input.classList.add('empty-query-input');
+        input.placeholder = 'Enter a query';
+        input.setAttribute('aria-label', 'Query');
+        // A scope edit of the whole item: it ends on the item itself (item-keyboard.js).
+        input.addEventListener('focusin', () => {
+            setEditedPath([]);
+            // Only one scope edit in the WORKSPACE (item-keyboard.js): it waits while another item has one.
+            if (!emptyInputMayFocus()) {
+                input.blur();
+            }
+        });
+        // Typing in it starts the edit too. Text can come in without a focusin (found by Bombadil: two empty items
+        // with text), so the guard is also asked when text comes in, and the text is taken out again before
+        // anything else sees it. Not on beforeinput: text from an input method (or Chrome's DevTools protocol)
+        // can't be cancelled there.
+        input.addEventListener('input', (event) => {
+            if (input.value.trim() !== '' && !emptyInputMayFocus()) {
+                event.stopImmediatePropagation();
+                input.value = '';
+                input.blur();
+            }
+        }, true);
+        target.append(input);
+        MedsyntaxScopeEditor.fitTextarea(input, true, $(target).width());
     }
 }
 
-// The query box shows only while it has the focus, and when there is nothing to visualise.
-const queryBoxElement = document.getElementById('query-input1');
-let queryBoxFocused = false;
-let queryBoxOpen = false;
-
-// Unbalanced brackets or quotes
-function queryHasError() {
-    return [warningBracketOpenElementId, warningBracketCloseElementId, warningSquareBracketOpenElementId,
-        warningSquareBracketCloseElementId, warningQuotesElementId]
-        .some((id) => !document.getElementById(id).hidden);
+export function emptyQueryInput() {
+    return document.querySelector('#dynamic-input.empty-query-input');
 }
 
-function updateQueryView() {
-    const isEmpty = queryBoxElement.value.trim() === '';
-    const showBox = queryBoxOpen || isEmpty || queryHasError();
-    queryBoxElement.hidden = !showBox;
-    document.getElementById('medsyntax-target1').hidden = isEmpty;
-}
-
-function openQueryBox() {
+export function openQueryBox() {
+    if (queryBoxElement.value.trim() === '' && !queryBoxFocused) {
+        updateQueryView();
+        emptyQueryInput().focus();
+        return;
+    }
     queryBoxOpen = true;
     updateQueryView();
     queryBoxElement.focus();
@@ -36,13 +75,17 @@ function openQueryBox() {
 // The item's title, or its number if it has none
 let itemNumber = 1;
 
-function itemLabel() {
+export function itemLabel() {
     return document.getElementById('query-title1').value.trim() || 'Query ' + itemNumber;
 }
 
-if (ws) {
+// Only in an item (hosts/workspace-host.js)
+export const setUpItem = () => editorHost.setUpItem(() => {
     document.addEventListener('medsyntax:rendered', updateQueryView);
-    $(document).ready(updateQueryView);
+
+    // The user can be typing in the query box already, before the modules had loaded.
+    queryBoxFocused = document.activeElement === queryBoxElement;
+    queryBoxOpen = queryBoxFocused;
 
     queryBoxElement.addEventListener('focusin', () => {
         queryBoxFocused = true;
@@ -52,46 +95,41 @@ if (ws) {
     queryBoxElement.addEventListener('focusout', () => {
         queryBoxFocused = false;
         // Hiding the box moves what is below it, in the whole WORKSPACE. So the WORKSPACE says when.
-        sendToWorkspace('queryBoxLeft', null);
+        editorHost.send('queryBoxLeft', null);
     });
 
-    new ResizeObserver(() => sendToWorkspace('itemResized', null)).observe(document.body, {box: 'border-box'});
+    new ResizeObserver(() => editorHost.send('itemResized', null)).observe(document.body, {box: 'border-box'});
 
-    document.addEventListener('pointerdown', () => sendToWorkspace('pointerState', true), true);
-    document.addEventListener('pointerup', () => sendToWorkspace('pointerState', false), true);
-    document.addEventListener('pointercancel', () => sendToWorkspace('pointerState', false), true);
+    document.addEventListener('pointerdown', () => editorHost.send('pointerState', true), true);
+    document.addEventListener('pointerup', () => editorHost.send('pointerState', false), true);
+    document.addEventListener('pointercancel', () => editorHost.send('pointerState', false), true);
 
-    window.addEventListener('message', (event) => {
-        // Only the WORKSPACE, from our own origin.
-        if (event.origin !== window.location.origin || event.source !== window.parent || !event.data) {
-            return;
-        }
-        if (event.data.type === 'itemState') {
-            itemNumber = event.data.payload.number;
-            document.documentElement.style.setProperty('--item-color', event.data.payload.color);
-            document.documentElement.dataset.theme = event.data.payload.theme;
-            updateTreeLabel();
-        }
-        if (event.data.type === 'focusItem') {
-            selectTopNode();
-        }
-        if (event.data.type === 'setTitle') {
-            // The title field is in the card header; the one here is hidden.
-            document.getElementById('query-title1').value = event.data.payload;
-            updateTitle('query-title1');
-            updateTreeLabel();
-        }
-        if (event.data.type === 'editQuery') {
-            openQueryBox();
-        }
-        if (event.data.type === 'clearQuery') {
-            clearButtonFunc();
-            // It may have removed an open scope edit, whose focusout may not fire.
-            setEditMode(false);
-        }
-        if (event.data.type === 'hideQueryBox' && !queryBoxFocused) {
+    // Messages from the WORKSPACE (only from the parent, and our own origin: protocol.js)
+    const onMessage = (type, handler) => MedsyntaxProtocol.onWorkspaceMessage(window, type, handler);
+    onMessage('itemState', (state) => {
+        itemNumber = state.number;
+        document.documentElement.style.setProperty('--item-color', state.color);
+        document.documentElement.dataset.theme = state.theme;
+        updateTreeLabel();
+        MedsyntaxTimingMarks.end(window, 'itemState');
+    });
+    onMessage('focusItem', () => selectTopNode());
+    onMessage('setTitle', (title) => {
+        // The title field is in the card header; the one here is hidden.
+        document.getElementById('query-title1').value = title;
+        updateTitle('query-title1');
+        updateTreeLabel();
+    });
+    onMessage('editQuery', () => openQueryBox());
+    onMessage('clearQuery', () => {
+        clearQuery();
+        // It may have removed an open scope edit, whose focusout may not fire.
+        setEditMode(false);
+    });
+    onMessage('hideQueryBox', () => {
+        if (!queryBoxFocused) {
             queryBoxOpen = false;
             updateQueryView();
         }
     });
-}
+});

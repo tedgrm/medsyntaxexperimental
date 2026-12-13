@@ -1,11 +1,11 @@
 // @ts-check
 import {test, expect, type Page} from './base-test';
 import {
-    captureAlerts, enterItemQuery, enterItemTitle, enterQuery, itemBox, itemFrame, itemQuery, linkQueries, linkTitles,
-    openItemBox, openWorkspace, removalPrompts, stableMiddle, titleField, waitForItems, workspaceItem, workspaceItems,
+    answerUnfinishedEdit, captureAlerts, emptyItemInput, enterItemQuery, enterItemTitle, enterQuery, itemBox, itemFrame, itemQuery, linkQueries, linkTitles,
+    openHeaderSection, openItemBox, openWorkspace, removalPrompts, stableMiddle, titleField, waitForItems, workspaceItem, workspaceItems, workspaceEditMode,
 } from './helpers';
 
-// WORKSPACE UX: product-development/workspace-ux.md. The numbers are its scenarios; 14-17 are in
+// WORKSPACE UX: product-development/WORKSPACE-UX.md. The numbers are its scenarios; 14-17 are in
 // workspace-keyboard.spec.ts.
 
 const A = {title: 'A', query: '(heart OR cardiac) AND lung'};
@@ -17,9 +17,54 @@ const titles = (page: Page) => workspaceItems(page).locator('.item-title')
     .evaluateAll((fields: HTMLInputElement[]) => fields.map((field) => field.value));
 const visual = (page: Page, n: number) => itemFrame(page, n).locator('#medsyntax-target1');
 const badge = (page: Page, n: number) => workspaceItem(page, n).locator('.badge');
+const card = (page: Page, n: number) => workspaceItem(page, n).locator('.card');
 
 const colors = ['rgb(225, 42, 57)', 'rgb(255, 180, 7)', 'rgb(137, 202, 38)', 'rgb(117, 39, 161)', 'rgb(31, 111, 209)',
-    'rgb(23, 184, 201)', 'rgb(242, 118, 12)', 'rgb(122, 74, 43)', 'rgb(91, 107, 123)', 'rgb(20, 97, 59)'];
+    'rgb(242, 118, 12)', 'rgb(20, 97, 59)', 'rgb(23, 184, 201)', 'rgb(122, 74, 43)'];
+
+/** The border around an item's visualisation: the item colour mixed half with `towards` (white in light mode,
+ *  #medsyntax-target1 in iframe.css), written the way this browser writes a color-mix() result. */
+const fadedLine = (page: Page, color: string, towards = 'white') => page.evaluate(([color, towards]) => {
+    const probe = document.createElement('div');
+    probe.style.borderTopColor = `color-mix(in srgb, ${color} 50%, ${towards})`;
+    document.body.append(probe);
+    const value = getComputedStyle(probe).borderTopColor;
+    probe.remove();
+    return value;
+}, [color, towards]);
+
+/** Checks a card's border: transparent, over a gradient from the item colour in the top left corner to the faded
+ *  colour, which it reaches at a third of the top border and two thirds of the left border: the gradient fills a box
+ *  of that size at the top left, over the faded colour (.card in workspace/style.css). */
+const expectCardGradient = async (page: Page, n: number, color: string, faded: string) => {
+    for (const side of ['top', 'right', 'bottom', 'left']) {
+        await expect(card(page, n)).toHaveCSS(`border-${side}-color`, 'rgba(0, 0, 0, 0)');
+    }
+    // Written the way this browser writes it.
+    const gradient = await page.evaluate(([color, faded]) => {
+        const probe = document.createElement('div');
+        probe.style.backgroundImage = 'linear-gradient(var(--card), var(--card)), ' +
+            `linear-gradient(to bottom right, ${color}, ${faded} 50%), linear-gradient(${faded}, ${faded})`;
+        document.body.append(probe);
+        const value = getComputedStyle(probe).backgroundImage;
+        probe.remove();
+        return value;
+    }, [color, faded]);
+    expect(gradient).toContain('linear-gradient');
+    await expect(card(page, n)).toHaveCSS('background-image', gradient);
+    await expect(card(page, n)).toHaveCSS('background-clip', 'padding-box, border-box, border-box');
+    // Written the way this browser writes it (WebKit: 33.330002%).
+    const size = await page.evaluate(() => {
+        const probe = document.createElement('div');
+        probe.style.backgroundSize = 'auto, 33.33% 66.67%, auto';
+        document.body.append(probe);
+        const value = getComputedStyle(probe).backgroundSize;
+        probe.remove();
+        return value;
+    });
+    await expect(card(page, n)).toHaveCSS('background-size', size);
+    await expect(card(page, n)).toHaveCSS('background-repeat', 'repeat, no-repeat, repeat');
+};
 
 test.describe('WORKSPACE managing items', () => {
     test.beforeEach(async ({page}) => {
@@ -88,8 +133,8 @@ test.describe('WORKSPACE managing items', () => {
         await expect.poll(() => linkQueries(page)).toEqual([B.query, A.query, C.query]);
         await expect(button(page, 'Move down query 2')).toBeFocused();
 
-        // The item has the colour inside too.
-        await expect(visual(page, 1)).toHaveCSS('border-top-color', colors[1]);
+        // The item has the colour inside too, faded around the visualisation.
+        await expect(visual(page, 1)).toHaveCSS('border-top-color', await fadedLine(page, colors[1]));
         // An edit in the moved item ends up in its new place.
         await enterItemQuery(page, 1, 'kidney');
         await expect.poll(() => linkQueries(page)).toEqual([B.query, 'kidney', C.query]);
@@ -215,18 +260,32 @@ test.describe('WORKSPACE managing items', () => {
         await expect.poll(() => linkQueries(page)).toEqual(['']);
     });
 
-    test('13. An unfinished edit in another item stays open', async ({page}) => {
+    test('13. An unfinished edit in another item is settled first', async ({page}) => {
         const term = visual(page, 2).locator('.quote-term');
         await term.hover();
         await term.click();
         await expect(itemFrame(page, 2).locator('#dynamic-input')).toBeVisible();
         await button(page, 'Move down query 1').click();
+        await answerUnfinishedEdit(page, 'Keep editing', 'Query C has an unfinished edit.');
+        await expect(itemFrame(page, 2).locator('#dynamic-input')).toBeFocused();
+        expect(await titles(page)).toEqual(['A', 'B', 'C']);
+        await button(page, 'Move down query 1').click();
+        await answerUnfinishedEdit(page, 'Discard edit');
         await expect.poll(() => titles(page)).toEqual(['B', 'A', 'C']);
-        await expect(itemFrame(page, 2).locator('#dynamic-input')).toBeVisible();
-        await button(page, 'Remove query 1').click();
-        await expect(itemFrame(page, 1).locator('#dynamic-input')).toBeVisible();
-        await button(page, 'Duplicate query 1').click();
-        await expect(itemFrame(page, 2).locator('#dynamic-input')).toBeVisible();
+        await expect(itemFrame(page, 2).locator('#dynamic-input')).toHaveCount(0);
+        await expect(visual(page, 2)).toHaveText(C.query);
+    });
+
+    test('Add at the top, with an edit open, first accepts it', async ({page}) => {
+        const term = visual(page, 0).locator('.term').first();
+        await term.hover();
+        await term.click();
+        await itemFrame(page, 0).locator('#dynamic-input').fill('(kidney OR renal)');
+        await button(page, '+ Add query at the top').click();
+        await answerUnfinishedEdit(page, 'Accept edit', 'Query A has an unfinished edit.');
+        await waitForItems(page, 4);
+        await expect.poll(async () => (await linkQueries(page)).map((q) => q.trim()))
+            .toEqual(['', '(kidney OR renal) AND lung', B.query, C.query]);
     });
 
     test('actions and edits add nothing to the browser history', async ({page}) => {
@@ -334,7 +393,10 @@ test.describe('WORKSPACE title', () => {
         });
         await expect.poll(() => linkTitles(page)).toEqual(['New', 'New', 'B', 'C']);
         await enterItemTitle(page, 2, 'Gone');
-        await button(page, 'Remove query 3').click();
+        // Items 1 and 2 load again after Duplicate and Move down, and change height once they have: a click while
+        // they do can miss Remove. Click it once its place is final.
+        const remove = await stableMiddle(page, button(page, 'Remove query 3'));
+        await page.mouse.click(remove.x, remove.y);
         await button(page, 'Undo').click();
         await waitForItems(page, 4);
         await expect.poll(() => linkTitles(page)).toEqual(['New', 'New', 'Gone', 'C']);
@@ -379,9 +441,9 @@ test.describe('WORKSPACE title', () => {
 
     test('its focus puts the WORKSPACE in edit mode', async ({page}) => {
         await titleField(page, 0).focus();
-        expect(await page.evaluate('editMode')).toBe(true);
+        expect(await workspaceEditMode(page)).toBe(true);
         await titleField(page, 0).blur();
-        expect(await page.evaluate('editMode')).toBe(false);
+        expect(await workspaceEditMode(page)).toBe(false);
     });
 });
 
@@ -499,7 +561,7 @@ test.describe('WORKSPACE Clear query', () => {
         await button(page, 'Clear query A').click();
         await expect.poll(() => linkQueries(page)).toEqual(['', B.query, C.query]);
         await button(page, 'Expand query 1').click();
-        await expect(itemBox(page, 0)).toBeVisible();
+        await expect(emptyItemInput(page, 0)).toBeVisible();
     });
 
     test('it works while typing in the query box', async ({page}) => {
@@ -513,17 +575,23 @@ test.describe('WORKSPACE Clear query', () => {
         await expect(visual(page, 0)).toHaveText('kidney');
     });
 
-    test('it drops an unfinished scope edit, only in that item', async ({page}) => {
+    test('it first settles the unfinished scope edit, also of an edit that moved to another item', async ({page}) => {
+        // Only one edit is open at a time (workspace-one-scope-edit.spec.ts): the one in C asks about B's.
         for (const n of [1, 2]) {
             const term = visual(page, n).locator(n === 1 ? '.term' : '.quote-term').first();
             await term.hover();
             await term.click();
+            if (n === 2) {
+                await answerUnfinishedEdit(page, 'Discard edit', 'Query B has an unfinished edit.');
+            }
             await expect(itemFrame(page, n).locator('#dynamic-input')).toBeVisible();
         }
         await button(page, 'Clear query C').click();
-        await expect(itemFrame(page, 2).locator('#dynamic-input')).toHaveCount(0);
-        await expect.poll(() => page.evaluate('editMode')).toBe(false);
-        await expect(itemFrame(page, 1).locator('#dynamic-input')).toBeVisible();
+        await answerUnfinishedEdit(page, 'Discard edit', 'Query C has an unfinished edit.');
+        await expect(emptyItemInput(page, 2)).toHaveValue('');
+        await expect(itemFrame(page, 1).locator('#dynamic-input')).toHaveCount(0);
+        await expect.poll(() => workspaceEditMode(page)).toBe(false);
+        await expect.poll(() => linkQueries(page)).toEqual([A.query, B.query, '']);
         await enterItemQuery(page, 2, 'kidney');
         await expect(visual(page, 2)).toHaveText('kidney');
     });
@@ -615,6 +683,9 @@ test.describe('WORKSPACE Edit, Copy and the icon buttons', () => {
             await expect(itemBox(page, 0)).toBeFocused();
         }
         await button(page, 'Collapse query 2').click();
+        // Item A's query box hides once the focus has left it, after a message to the WORKSPACE and back: its card
+        // shrinks, and a click before that, in Firefox, lands where the button was.
+        await expect(itemBox(page, 0)).toBeHidden();
         await button(page, 'Edit query B').click();
         await expect(itemBox(page, 1)).toBeFocused();
         await expect(button(page, 'Collapse query 2')).toBeVisible();
@@ -725,6 +796,7 @@ test.describe('WORKSPACE query box', () => {
         await page.goto('/workspace/');
         await waitForItems(page, 1);
         await openItemBox(page, 0);
+        await itemBox(page, 0).fill('');
         await page.keyboard.type('(heart OR lung)');
         await expect(itemBox(page, 0)).toBeVisible();
         await expect(visual(page, 0)).toHaveText('(heart OR lung)');
@@ -739,7 +811,7 @@ test.describe('WORKSPACE query box', () => {
         await waitForItems(page, 2);
         await expect(itemBox(page, 0)).toBeHidden();
         await expect(visual(page, 0)).toBeVisible();
-        await expect(itemBox(page, 1)).toBeVisible();
+        await expect(emptyItemInput(page, 1)).toBeVisible();
 
         await button(page, 'Edit query 1').click();
         await expect(itemBox(page, 0)).toBeFocused();
@@ -764,12 +836,13 @@ test.describe('WORKSPACE query box', () => {
         await expect(itemBox(page, 0)).toBeHidden();
     });
 
-    test('clearing the query shows the box', async ({page}) => {
+    test('clearing the query shows the input of an empty item', async ({page}) => {
         await openWorkspace(page, [A]);
         await expect(itemBox(page, 0)).toBeHidden();
         await button(page, 'Clear query A').click();
-        await expect(itemBox(page, 0)).toBeVisible();
-        await expect(visual(page, 0)).toBeHidden();
+        await expect(emptyItemInput(page, 0)).toBeVisible();
+        await expect(itemBox(page, 0)).toBeHidden();
+        await expect(visual(page, 0).locator('#search-string *')).toHaveCount(0);
     });
 });
 
@@ -778,32 +851,69 @@ test.describe('WORKSPACE style', () => {
         await page.goto('/workspace/');
         await expect(page.getByRole('heading', {level: 1})).toHaveText('MedSyntaxMulti');
         await expect(page.getByText('Workspace for multiline searches')).toBeVisible();
-        await expect(page.getByRole('link', {name: 'MedSyntax Editor'})).toHaveAttribute('href', '../index.html');
-        const framework = page.getByRole('link', {name: 'MedSyntax Framework'});
-        await expect(framework).toHaveAttribute('href', 'https://mrgtverleg-lgtm.github.io/MedsyntaxQA/framework/');
-        await expect(framework).toHaveAttribute('target', '_blank');
-        await expect(page.getByRole('link', {name: 'Report an issue'}))
-            .toHaveAttribute('href', 'https://github.com/tedgrm/medsyntaxexperimental/issues');
-    });
-
-    test('ten item colours that repeat, with readable badges', async ({page}) => {
-        await openWorkspace(page, Array.from({length: 11}, (_, n) => ({title: 'T' + n, query: 'heart'})));
-        const dark = 'rgb(28, 37, 37)', white = 'rgb(255, 255, 255)';
-        const text = [white, dark, dark, white, white, dark, dark, white, white, white];
-        for (let n = 0; n < 11; n++) {
-            await expect(badge(page, n)).toHaveCSS('background-color', colors[n % 10]);
-            await expect(badge(page, n)).toHaveCSS('color', text[n % 10]);
-            await expect(visual(page, n)).toHaveCSS('border-top-color', colors[n % 10]);
+        // "Report an issue" shows at once; the other links are in the header section.
+        await expect(page.getByRole('link', {name: 'Report an issue (opens in a new tab)', exact: true})).toBeVisible();
+        await openHeaderSection(page);
+        const links = [
+            ['MedSyntax Editor (opens in a new tab)', 'https://www.medsyntax.org'],
+            ['MedSyntax Framework (opens in a new tab)', 'https://mrgtverleg-lgtm.github.io/MedsyntaxQA/framework/'],
+            ['Report an issue (opens in a new tab)', 'https://github.com/tedgrm/medsyntaxexperimental/issues'],
+        ];
+        for (const [name, href] of links) {
+            const link = page.getByRole('link', {name, exact: true});
+            await expect(link).toHaveAttribute('href', href);
+            // Every link opens in a new tab, so the workspace stays open.
+            await expect(link).toHaveAttribute('target', '_blank');
+            await expect(link).toHaveAttribute('rel', 'noopener');
         }
     });
 
-    test('19./20. Dark mode: page and items are dark, the visualisation white, a direct EDITOR unchanged', async ({page}) => {
+    test('nine item colours that repeat, with readable badges', async ({page}) => {
+        await openWorkspace(page, Array.from({length: 10}, (_, n) => ({title: 'T' + n, query: 'heart'})));
+        const dark = 'rgb(28, 37, 37)', white = 'rgb(255, 255, 255)';
+        const text = [white, dark, dark, white, white, dark, white, dark, white];
+        // Item 10 has the colour of item 1 again.
+        for (let n = 0; n < 10; n++) {
+            const color = colors[n % 9];
+            await expect(badge(page, n)).toHaveCSS('background-color', color);
+            await expect(badge(page, n)).toHaveCSS('color', text[n % 9]);
+            const faded = await fadedLine(page, color);
+            await expect(visual(page, n)).toHaveCSS('border-top-color', faded);
+            await expectCardGradient(page, n, color, faded);
+        }
+    });
+
+    test('19./20. Dark mode: page, items and visualisation are dark, a direct EDITOR unchanged', async ({page}) => {
         await openWorkspace(page, [A]);
         await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(211, 211, 211)');
         await page.emulateMedia({colorScheme: 'dark'});
+        await openHeaderSection(page);
+        await page.getByLabel('Colours', {exact: true}).selectOption('system');
         await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(38, 39, 43)');
         await expect(itemFrame(page, 0).locator('body')).toHaveCSS('background-color', 'rgb(38, 39, 43)');
-        await expect(visual(page, 0)).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+
+        // Black paper, with white text and lighter syntax colours; a hovered scope keeps dark text on orange.
+        const paper = 'rgb(0, 0, 0)';
+        await expect(visual(page, 0)).toHaveCSS('background-color', paper);
+        // Around it the lighter item colour of dark mode, faded towards a dark grey; the card's border
+        // runs from the full item colour, as on the number badge, to the same faded colour.
+        const lighter = `color-mix(in srgb, ${colors[0]} 55%, white)`; // --item-line of dark mode
+        const fadedDark = await fadedLine(page, lighter, '#1b1c1f');
+        await expect(visual(page, 0)).toHaveCSS('border-top-color', fadedDark);
+        await expectCardGradient(page, 0, colors[0], fadedDark);
+        await expect(visual(page, 0).locator('.search-string')).toHaveCSS('background-color', paper);
+        const lung = visual(page, 0).locator('.term', {hasText: 'lung'});
+        await expect(lung).toHaveCSS('color', 'rgb(255, 255, 255)');
+        await expect(visual(page, 0).locator('.boolean', {hasText: 'AND'})).toHaveCSS('color', 'rgb(159, 179, 255)');
+        await lung.hover();
+        await expect(lung).toHaveCSS('background-color', 'rgb(255, 165, 0)');
+        await expect(lung).toHaveCSS('color', 'rgb(17, 17, 17)');
+
+        // The input of an empty item is on the same black paper.
+        await button(page, '+ Add query after 1').click();
+        await waitForItems(page, 2);
+        await expect(emptyItemInput(page, 1)).toHaveCSS('background-color', paper);
+        await expect(emptyItemInput(page, 1)).toHaveCSS('color', 'rgb(255, 255, 255)');
 
         await page.goto('/index.html');
         await enterQuery(page, A.query);
@@ -833,7 +943,12 @@ test.describe('WORKSPACE style', () => {
 });
 
 test.describe('WORKSPACE colour switch', () => {
-    const choice = (page: Page, name: string) => page.getByRole('radio', {name, exact: true});
+    const colours = (page: Page) => page.getByLabel('Colours', {exact: true});
+    const choose = async (page: Page, name: string) => {
+        await openHeaderSection(page); // Colours is in it
+        await colours(page).selectOption({label: name});
+    };
+    const expectChoice = (page: Page, name: string) => expect(colours(page)).toHaveValue(name.toLowerCase());
     const key = 'medsyntaxqa-color-mode';
 
     async function expectTheme(page: Page, theme: string, count: number) {
@@ -845,42 +960,82 @@ test.describe('WORKSPACE colour switch', () => {
         }
         for (let n = 0; n < count; n++) {
             await expect(itemFrame(page, n).locator('html')).toHaveAttribute('data-theme', theme);
-            await expect(itemFrame(page, n).locator('body')).toHaveCSS('background-color',
-                theme === 'dark' ? 'rgb(38, 39, 43)' : 'rgb(211, 211, 211)');
-            await expect(visual(page, n)).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+            // In grey the item has the tinted background of its card in the WORKSPACE.
+            const itemBackground = theme === 'greyscale'
+                ? await card(page, n).evaluate((element) => getComputedStyle(element).backgroundColor)
+                : theme === 'dark' ? 'rgb(38, 39, 43)' : 'rgb(211, 211, 211)';
+            await expect(itemFrame(page, n).locator('body')).toHaveCSS('background-color', itemBackground);
+            await expect(visual(page, n)).toHaveCSS('background-color',
+                theme === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)');
         }
     }
 
     test('30. each choice changes the page and all items, and the link stays the same', async ({page}) => {
         await openWorkspace(page, [A, B]);
         const url = page.url();
-        await expect(choice(page, 'System')).toBeChecked();
+        await expectChoice(page, 'Light');
         for (const name of ['Dark', 'Greyscale', 'Light']) {
-            await choice(page, name).check();
+            await choose(page, name);
             await expectTheme(page, name.toLowerCase(), 2);
         }
         expect(page.url()).toBe(url);
     });
 
+    test('Greyscale gives every item the same grey lines, not a grey per item colour', async ({page}) => {
+        await openWorkspace(page, [A, B, C]);
+        await choose(page, 'Greyscale');
+        await expectTheme(page, 'greyscale', 3);
+        const grey = 'rgb(94, 94, 94)'; // --field-line
+        // As in colour: the card has the full grey, the visualisation a faded one.
+        const fadedGrey = await fadedLine(page, grey);
+        for (let n = 0; n < 3; n++) {
+            for (const side of ['top', 'right', 'bottom', 'left']) {
+                await expect(card(page, n)).toHaveCSS(`border-${side}-color`, grey);
+            }
+            await expect(visual(page, n)).toHaveCSS('border-top-color', fadedGrey);
+        }
+        await openItemBox(page, 1);
+        await expect(itemBox(page, 1)).toHaveCSS('border-top-color', grey);
+
+        // Back in colour, each item has its own again.
+        await choose(page, 'Light');
+        await expectTheme(page, 'light', 3);
+        for (let n = 0; n < 3; n++) {
+            const faded = await fadedLine(page, colors[n]);
+            await expectCardGradient(page, n, colors[n], faded);
+            await expect(visual(page, n)).toHaveCSS('border-top-color', faded);
+        }
+    });
+
+    test('Light is the default, also with a dark system setting', async ({page}) => {
+        await page.emulateMedia({colorScheme: 'dark'});
+        await openWorkspace(page, [A]);
+        await expectChoice(page, 'Light');
+        await expect(colours(page).locator('option')).toHaveText(['Light', 'Dark', 'Greyscale', 'System']);
+        await expectTheme(page, 'light', 1);
+    });
+
     test('System follows the system setting at once; another choice ignores it', async ({page}) => {
         await openWorkspace(page, [A]);
+        await choose(page, 'System');
+        await expectTheme(page, 'light', 1);
         await page.emulateMedia({colorScheme: 'dark'});
         await expectTheme(page, 'dark', 1);
-        await choice(page, 'Light').check();
+        await choose(page, 'Light');
         await expectTheme(page, 'light', 1);
         await page.emulateMedia({colorScheme: 'light'});
         await page.emulateMedia({colorScheme: 'dark'});
         await expectTheme(page, 'light', 1);
-        await choice(page, 'System').check();
+        await choose(page, 'System');
         await expectTheme(page, 'dark', 1);
     });
 
     test('the choice survives a reload, and new items get it', async ({page}) => {
         await openWorkspace(page, [A]);
-        await choice(page, 'Dark').check();
+        await choose(page, 'Dark');
         await page.reload();
         await waitForItems(page, 1);
-        await expect(choice(page, 'Dark')).toBeChecked();
+        await expectChoice(page, 'Dark');
         await expectTheme(page, 'dark', 1);
         await button(page, '+ Add query after 1').click();
         await waitForItems(page, 2);
@@ -892,16 +1047,16 @@ test.describe('WORKSPACE colour switch', () => {
         await itemFrame(page, 0).locator('html').evaluate((html) => html.setAttribute('data-not-reloaded', ''));
         await openItemBox(page, 0);
         await itemBox(page, 0).fill('(unfinished');
-        await choice(page, 'Dark').check();
+        await choose(page, 'Dark');
         await expectTheme(page, 'dark', 1);
         await expect(itemBox(page, 0)).toHaveValue('(unfinished');
         await expect(itemFrame(page, 0).locator('html')).toHaveAttribute('data-not-reloaded', '');
     });
 
-    test('an unknown stored choice, or blocked storage, gives System', async ({page}) => {
+    test('an unknown stored choice, or blocked storage, gives Light', async ({page}) => {
         await page.addInitScript((name) => localStorage.setItem(name, 'purple'), key);
         await openWorkspace(page, [A]);
-        await expect(choice(page, 'System')).toBeChecked();
+        await expectChoice(page, 'Light');
 
         await page.addInitScript(() => Object.defineProperty(window, 'localStorage', {
             get() {
@@ -910,8 +1065,8 @@ test.describe('WORKSPACE colour switch', () => {
         }));
         await page.reload();
         await waitForItems(page, 1);
-        await expect(choice(page, 'System')).toBeChecked();
-        await choice(page, 'Dark').check();
+        await expectChoice(page, 'Light');
+        await choose(page, 'Dark');
         await expectTheme(page, 'dark', 1);
     });
 

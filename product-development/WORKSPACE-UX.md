@@ -24,15 +24,15 @@ Make the WORKSPACE easy to recognise, scan and rearrange.
 - The WORKSPACE and the items in it get the new style. An EDITOR opened directly (without `ws`) stays exactly as it was. Items also hide their query box when it is not being edited (ITEM-11).
 - The colours that carry meaning in the visualisation (operators, brackets, quotes, warnings, the scope highlight) stay, as in the fork.
 - The style is inspired by the Medsyntax Framework page in [mrgtverleg-lgtm/MedsyntaxQA](https://github.com/mrgtverleg-lgtm/MedsyntaxQA/tree/Medsyntax-Framework/framework) (commit `12f5d75`, GPL-3.0).
-- The WORKSPACE and its items have a dark mode with the fork's dark colours, and a greyscale mode: the light colours, all in grey. A switch in the header chooses System (the default, follows the system setting), Light, Dark or Greyscale. The choice is kept in the browser, not in the link. The visualisation stays white, like paper, as in the fork, because its colours carry meaning.
+- The WORKSPACE and its items have a dark mode with the fork's dark colours, and a greyscale mode: the light colours, all in grey. A dropdown in the header chooses Light (the default), Dark, Greyscale or System (follows the system setting). The choice is kept in the browser, not in the link. The visualisation is white paper in light mode and dark paper in dark mode; its colours that carry meaning stay, only made lighter where they would be unreadable on the dark.
 - Border colours of cards and buttons are the fork's.
-- Item colours: 1–4 are the borders of the four textareas of [Medsyntax PICO](https://tedgrm.github.io/picomedsyntax/) (`#query-input1` to `#query-input4`), 5 is a blue, and 6–10 are chosen to differ from those and each other. The marker of the current item has dashes in the item's colour on white (the brightest colours darkened), so that it differs from the solid lines around it. Dark mode lightens them where they are used as lines.
+- Item colours: 1–4 are the borders of the four textareas of [Medsyntax PICO](https://tedgrm.github.io/picomedsyntax/) (`#query-input1` to `#query-input4`), 5 is a blue, and 6–9 are chosen to differ from those and each other. After 9 the colours repeat (item 10 is red again), so the digit keys 1–9 each pick a different colour. The marker of the current item has dashes in the item's colour on white (the brightest colours darkened), so that it differs from the solid lines around it. Dark mode lightens them where they are used as lines.
 - Each item has a number and a colour from a fixed palette. Both follow its position: nothing is stored in the link for them. They change when the item moves, or when an item above it is added or deleted, also by a reload.
 - Removing the last item leaves one clear item, so the list is never empty. Its link opens with one clear item too. A new WORKSPACE (`/workspace/`) also starts with one, instead of three.
 - Clear items are deleted on reload, anywhere in the list. If all items are clear, one is left. This replaces the earlier choice to keep empty items on reload (see `FEATURES.md`).
 - After a reload every item is expanded. The collapsed state is not in the link.
 - Alt+Up / Alt+Down expands a collapsed item, instead of skipping it.
-- Besides style, the first version is about managing items and keyboard navigation. [keyboard-navigation.md](keyboard-navigation.md) is part of these requirements. Its rules stay in that file; this one adds only what the card, its buttons and the new actions change.
+- Besides style, the first version is about managing items and keyboard navigation. [KEYBOARD-NAVIGATION.md](KEYBOARD-NAVIGATION.md) is part of these requirements. Its rules stay in that file; this one adds only what the card, its buttons and the new actions change.
 
 **Not in the first version:** web fonts (IBM Plex would be a new external dependency), drag and drop, combining items into one query, choosing a colour, a WORKSPACE title, copying all queries, and frameworks such as PICO.
 
@@ -54,13 +54,13 @@ The classic look of the EDITOR (`site/style.css`): light grey page, whitesmoke b
 | Fields and plain buttons | `whitesmoke` (`#f5f5f5`) | |
 | Font | Tahoma, Verdana, sans-serif | |
 | Text / secondary text | `#111` / `#3d3d3d` | secondary: 7.26:1 on the page, 9.96:1 on a field |
-| Card border | `whitesmoke`, 5px, 10px radius (as the EDITOR's `.manual` box) | 1.37:1; see A11Y-1 |
+| Card border | the item colour all round, 5px, 10px radius (as the EDITOR's `.manual` box). In greyscale `#5e5e5e` for every item, as are the query box and visualisation borders | decoration; see A11Y-1 |
 | Accent (buttons, selected colour mode, links, focus), with white text | `#2b2b2b` | text 14.16:1, as link 9.46:1 |
 | Hover of every button, with `#111` text | `darkorange` (`#ff8c00`) | 8.10:1 |
 | Text field and plain button border | `#5e5e5e` | 4.33:1 on the page, 5.95:1 on a field |
 | Danger button: text, background, border | `#8b1d1d`, `#fbe4e4`, `#b86b6b` | text: 7.56:1 |
-| Items with white badge text: 1, 4, 5, 8, 9, 10 | `#E12A39` `#7527A1` `#1F6FD1` `#7A4A2B` `#5B6B7B` `#14613B` | text: at least 4.57:1 |
-| Items with dark badge text (`#1c2525`): 2, 3, 6, 7 | `#FFB407` `#89CA26` `#17B8C9` `#F2760C` | text: at least 5.50:1. As a line on white only 1.78:1 to 2.85:1, see STYLE-8. As the card's left edge on light grey from 1.19:1: decoration, the badge and the frames carry the colour |
+| Items with white badge text: 1, 4, 5, 7, 9 | `#E12A39` `#7527A1` `#1F6FD1` `#14613B` `#7A4A2B` | text: at least 4.57:1 |
+| Items with dark badge text (`#1c2525`): 2, 3, 6, 8 | `#FFB407` `#89CA26` `#F2760C` `#17B8C9` | text: at least 5.50:1. As a line on white only 1.78:1 to 2.85:1, see STYLE-8. As the card's border on light grey from 1.19:1: decoration, the badge and the frames carry the colour |
 
 Dark mode:
 
@@ -68,13 +68,16 @@ Dark mode:
 |---|---|---|
 | Page background and inside of a card / fields and plain buttons | `#26272b` / `#383a3f` | |
 | Text / secondary text and placeholders | `#eee` / `#b8b8b8` | on the page 12.86:1 / 7.52:1, on a field 9.81:1 / 5.74:1 |
-| Card border | `#4a4c52` | 1.74:1; see A11Y-1 |
 | Text field and plain button border | `#8a8d94` | 4.49:1 on the page, 3.42:1 on a field |
 | Accent (buttons, focus), with `#1e1e1e` text / links | `#ececec` / `#f2f2f2` | text 14.11:1, link 13.33:1 |
 | Hover of every button, with `#111` text | `#ffa64d` | 9.72:1 |
 | Danger: text, background, border | `#f4b4b4`, `#3b1d1d`, `#a05555` | text 8.72:1 |
 | Item badge | the same colours and text as in light mode | text: at least 4.57:1 |
-| Item edge, query box and visualisation border | the item colour, 55% mixed with white | at least 5.19:1 on a card |
+| Card border, query box and visualisation border | the item colour, 55% mixed with white | at least 5.19:1 on a card |
+| Visualisation and the input of an empty item: paper / text | `#1b1c1f` / `#eee` | text 14.69:1 |
+| Visualisation: operators / field tags, NEAR and database names / term underline | `#9fb3ff` / `#a8a8a8` / `#6a6d73` | 8.41:1 / 7.17:1 / 3.28:1 on the paper |
+| Visualisation: quoted phrase, with `#eee` text | `#4a4c52` | text 7.40:1 |
+| Visualisation: hovered scope | the light mode's orange, with `#111` text | |
 | Marker of the current item or scope (every mode) | dashes in the item's colour on a white (`#fff`) line, 3px, with a glow. Around an item the dashes are slightly longer (9px, gaps 4px) | dashes: at least 3:1 on the white; the brightest colours are darkened for that |
 
 ## Requirements
@@ -83,17 +86,17 @@ Dark mode:
 
 | ID | Requirement | Priority |
 |---|---|---|
-| STYLE-1 | A header shows the brand mark (text only, so it does not look like a button), the name MedSyntaxMulti as the page heading, the line "Workspace for multiline searches", and links to the EDITOR and to "Report an issue" (the same issues page as the EDITOR's menu). | Must |
-| STYLE-2 | Each item is a light grey card with a 5px whitesmoke border, a 10px radius and its left edge in the item's colour (the EDITOR's classic look). It replaces the random border. | Must |
-| STYLE-3 | The card's header shows a badge with the item's number in its colour (white text, or dark where white has less than 4.5:1), the title field, and the item's buttons as icons (Lucide, `site/scripts/third-party/lucide/`) in three groups with a line between them: Collapse/Expand, Move up, Move down · Duplicate, Edit query, Copy query, Copy full query (with references), Clear query · Add query after, Remove. Each icon's text shows in a tooltip on hover and keyboard focus; Escape hides it until the pointer moves (WCAG 1.4.13). Their accessible names stay as before ("Collapse query 1", "+ Add query after 1"). There is no More menu: a narrow card wraps between groups, never inside one; on a phone the buttons are below the title, without the lines. After item 10 the colours repeat. | Must |
+| STYLE-1 | A header shows the brand mark (text only, so it does not look like a button), the name MedSyntaxMulti as the page heading, the line "Workspace for multiline searches", and links to the EDITOR and to "Report an issue" (the same issues page as the EDITOR's menu). Changed by HDR-1 in [WORKSPACE-HEADER-SECTION.md](WORKSPACE-HEADER-SECTION.md): the link to the EDITOR is in the header section. | Must |
+| STYLE-2 | Each item is a light grey card with a 5px border in the item's colour all round and a 10px radius (the EDITOR's classic look). In greyscale every card, query box and visualisation has the same grey border. It replaces the random border. | Must |
+| STYLE-3 | The card's header shows a badge with the item's number in its colour (white text, or dark where white has less than 4.5:1), the title field, and the item's buttons as icons (Lucide, `site/scripts/third-party/lucide/`) in three groups with a line between them: Collapse/Expand, Move up, Move down · Duplicate, Edit query, Copy query, Copy full query (with references), Clear query · Add query after, Remove. Each icon's text shows in a tooltip on hover and keyboard focus; Escape hides it until the pointer moves (WCAG 1.4.13). Their accessible names stay as before ("Collapse query 1", "+ Add query after 1"). There is no More menu: a narrow card wraps between groups, never inside one; on a phone the buttons are below the title, without the lines. After item 9 the colours repeat. | Must |
 | STYLE-4 | The content is centred and at most 1240px wide. | Must |
 | STYLE-5 | Add is a primary (accent) button, Remove a danger button, the others are plain. Every button except Remove turns dark orange on hover, like the EDITOR's menu button. | Must |
 | STYLE-6 | Colours are CSS variables in `site/workspace/style.css` and, for items, `site/iframe.css`. The font is Tahoma, as in the EDITOR. | Must |
 | STYLE-7 | The title field is whitesmoke and bold, with a 1px border and a 3px radius. While an item is collapsed and has no title, the field's placeholder is the start of the query, or "Empty query". The item has no title field of its own. | Should |
 | STYLE-8 | Items have the card's grey background. The query box is whitesmoke, monospace, with a 3px border in the item's colour and a 1px line in the text field border colour around it, because some item colours have less than 3:1 on white. | Must |
-| STYLE-9 | The visualisation is on white, in a frame with a 3px border in the item's colour and an 8px radius. Its syntax colours stay as now. | Must |
+| STYLE-9 | The visualisation is on white (dark in dark mode, STYLE-11), in a frame with a 3px border in the item's colour and an 8px radius. Its syntax colours stay as now. | Must |
 | STYLE-10 | Warnings in items are dark red on light red with a dark red left edge. | Must |
-| STYLE-11 | With Dark, or with System and a dark system setting, the WORKSPACE and its items use the dark colours. They change at once when the choice or the setting changes, without reloading items. The visualisation, and a scope edit in it, stay light. | Must |
+| STYLE-11 | With Dark, or with System and a dark system setting, the WORKSPACE and its items use the dark colours. They change at once when the choice or the setting changes, without reloading items. The visualisation and the input of an empty item are on dark paper, with lighter syntax colours where needed; a hovered scope stays orange with dark text, and a scope edit in it stays light. | Must |
 | STYLE-12 | Dark mode and the switch don't reach an EDITOR opened directly. | Must |
 | STYLE-13 | With Greyscale, the WORKSPACE and its items, including the visualisation, have the light look in grey. | Must |
 | STYLE-14 | The choice is remembered in the browser. If it can't be stored, it lasts until the page closes. | Must |
@@ -110,16 +113,17 @@ Dark mode:
 | ITEM-6 | No action changes or loses the title or query of another item. | Must |
 | ITEM-7 | Duplicate adds a copy of the title and query right after the item. | Should |
 | ITEM-8 | An item can be collapsed to its card header, and expanded again. After a reload all items are expanded. | Should |
-| ITEM-9 | Actions on one item leave unfinished edits in the others alone. | Should |
+| ITEM-9 | No button runs while a scope edit is open in any item. A dialog first asks about each open edit, from the top down: Accept edit (as Enter; an invalid edit alerts, stays open and focused, and the button does not run), Discard edit (the query as it was), or Keep editing (also Escape: the button does not run, the focus goes back into the edit). Once every edit is accepted or discarded, the button runs. Actions on one item leave the others' current node and query boxes alone. | Must |
 | ITEM-10 | A reload, or opening a link, deletes every clear item and closes the gaps: the others keep their order, title and query, and the link is updated to match. If all items are clear, one is left. An item with only a title, or only a query, stays. | Must |
 | ITEM-11 | An item's query box shows only while it has the focus, and when there is nothing to visualise: an empty query, or unbalanced brackets or quotes. Otherwise only the visualisation shows. "Edit query" in the card's header shows the box with the focus in it, and expands a collapsed item. While the user types, the visualisation shows below the box and updates live, as now. Warnings always show. | Must |
 | ITEM-12 | Leaving the box never makes the user's click miss its target, although hiding the box moves what is below. | Must |
-| ITEM-13 | A Clear query button, directly before Remove in the card's header, clears the query and keeps the title. It also works on a collapsed item, and drops an unfinished scope edit in that item. It has no Undo, and leaves the Undo of a removal available. The item itself has no clear button. | Must |
+| ITEM-13 | A Clear query button, directly before Remove in the card's header, clears the query and keeps the title. It also works on a collapsed item; open scope edits are settled first (ITEM-9). It has no Undo, and leaves the Undo of a removal available. The item itself has no clear button. | Must |
 | ITEM-14 | The title can be edited in the card's header, also while the item is collapsed or still loading. A title is never lost by an action right after typing. | Must |
 | ITEM-15 | "Show a multiline search example", next to "Show example", puts nine items, the last one with nested references, in place of the clear ones, under the same conditions. "Show example", next to "Add query at the top", puts four items with the labels, queries and order of the Medsyntax PICO demo in place of the clear ones (C has no query; O is nested, with brackets in brackets in brackets). It shows only while every item is clear, so it never replaces work. Like add, it ends a pending Undo. Items have no demo button. | Should |
 | ITEM-16 | The button that adds a query after an item is below its card, also while the item is collapsed. | Must |
 | ITEM-17 | "Copy query" in the card's header copies the query, also while the item is collapsed or loading. For two seconds its tooltip says "Copied" (with a check icon) or "Not copied" (with a cross). It is disabled without a query. Items have no Edit or Copy buttons of their own. | Must |
 | ITEM-18 | (Dropped: the More menu is gone; all buttons always show as icons, see STYLE-3.) | — |
+| ITEM-19 | Only one scope edit is open at a time in the WORKSPACE. Starting one in another item (a click on a scope, Enter in its tree, or the focus in the input of an empty item) while an edit is open first asks about that edit with the dialog of ITEM-9. After Accept edit or Discard edit the new edit opens, with the focus in it; Keep editing (or Escape, or an edit that can't be accepted) goes back to the open edit, and the new one does not start. The input of an empty item counts as an open edit only once something is typed in it. | Must |
 
 ### References between items
 
@@ -128,7 +132,7 @@ Dark mode:
 | REF-1 | `#` and a number, outside quotes and as a word of its own (next to a space, a bracket, or the start or end), refers to the item with that number. So not in `"#1"`, `a#1`, `#1[tiab]` or `#1-#3`. Only in the WORKSPACE. | Must |
 | REF-2 | A reference is a chip in the visualisation, in the colour of its item, with that item's title and full query (at most 500 characters) as tooltip. Scopes, scope edits and keys work as without chips. | Must |
 | REF-3 | "Copy query" copies the text as typed. "Copy full query", only on items with references, copies the query with each reference replaced by that item's full query in brackets (not doubled). With it, all buttons are next to the title from 1270px. | Must |
-| REF-4 | After move, add, duplicate, remove and Undo, references follow their item: in the queries, the link, a query box that is being typed in (the cursor stays) and an open scope edit (it stays open). | Must |
+| REF-4 | After move, add, duplicate, remove and Undo, references follow their item: in the queries, the link, and a query box that is being typed in (the cursor stays). An open scope edit is settled before the change (ITEM-9); where it is still open (renumberItemReferences), it is renumbered and stays open. | Must |
 | REF-5 | A reference to a removed item becomes `#3?`. Undo makes it `#3` again. At the next removal, older ones become `#?`. | Must |
 | REF-6 | When clear items are dropped on reload (ITEM-10), references follow; those to a dropped item become missing. | Must |
 | REF-7 | A problem shows as a red dashed chip and a warning, and disables Copy full query: no such item, a removed one, no query, unbalanced brackets or quotes, a circle, or over 1 million characters. It counts for the items that refer to that item too. It doesn't turn scope editing off. | Must |
@@ -136,7 +140,7 @@ Dark mode:
 
 ### Keyboard navigation
 
-All requirements and decisions in [keyboard-navigation.md](keyboard-navigation.md) apply (its IDs are NAV, EDIT, A11Y and COMP too, so name the file when referring to them). In short, see its Keys table for the rest:
+All requirements and decisions in [KEYBOARD-NAVIGATION.md](KEYBOARD-NAVIGATION.md) apply (its IDs are NAV, EDIT, A11Y and COMP too, so name the file when referring to them). In short, see its Keys table for the rest:
 
 | Key | Does |
 |---|---|
@@ -168,7 +172,7 @@ All requirements and decisions in [keyboard-navigation.md](keyboard-navigation.m
 | A11Y-1 | Text has at least 4.5:1 contrast; the focus outline at least 3:1 (WCAG 2.2 AA). Button borders may be lighter, because the button's text or arrow identifies it. This holds in light, dark and greyscale mode. | Must |
 | A11Y-2 | An item is never recognised by colour alone: its number is always visible. | Must |
 | A11Y-3 | Buttons and iframes have a name with the item's number ("Remove query 2"). Edit, Copy and Clear query are named after the title instead, or the number without one ("Clear query Population", "Clear query 2"), and follow changes of either. The More button is "More actions for query 2". A button's name starts with its visible text. | Must |
-| A11Y-4 | Keyboard focus is visible and never lost after an action: add and duplicate → the new title; show example → nothing (NAV-10 in [keyboard-navigation.md](keyboard-navigation.md)); move → the same button, or the opposite one at an edge; remove → the Collapse button of the item now in that place (the last item if there is none), or the title of the clear item; undo → the restored item; clear and copy query → the same button, or More; edit query → the query box. | Must |
+| A11Y-4 | Keyboard focus is visible and never lost after an action: add and duplicate → the new title; show example → nothing (NAV-10 in [KEYBOARD-NAVIGATION.md](KEYBOARD-NAVIGATION.md)); move → the same button, or the opposite one at an edge; remove → the Collapse button of the item now in that place (the last item if there is none), or the title of the clear item; undo → the restored item; clear and copy query → the same button, or More; edit query → the query box. | Must |
 | A11Y-5 | After Remove, the focus is not on another Remove button, so a second Enter can't remove more. | Must |
 | A11Y-6 | Screen readers hear the result of add, remove, undo, move, duplicate, copy query, clear query and show example. | Must |
 | A11Y-7 | Nothing scrolls the page sideways at 375px. Long queries scroll or wrap inside their item. | Must |
@@ -179,7 +183,7 @@ All requirements and decisions in [keyboard-navigation.md](keyboard-navigation.m
 |---|---|---|
 | COMP-1 | Existing links load (without their clear items, ITEM-10), and `/workspace/` without items starts with one. The existing messages between the pages don't change; keyboard navigation adds new ones. The link format doesn't either. | Must |
 | COMP-2 | An EDITOR opened directly doesn't change, in look or behaviour. Its layout screenshots stay the same. Items change in look (STYLE-8 to STYLE-11) and as in ITEM-11. | Must |
-| COMP-3 | The item's colour edge and badge look different from the current-node marker in [keyboard-navigation.md](keyboard-navigation.md), and adding or removing still leaves a valid current node there. | Must |
+| COMP-3 | The item's colour edge and badge look different from the current-node marker in [KEYBOARD-NAVIGATION.md](KEYBOARD-NAVIGATION.md), and adding or removing still leaves a valid current node there. | Must |
 | COMP-4 | Works in Chromium, Firefox and WebKit. | Must |
 
 ## Scenarios
@@ -198,14 +202,14 @@ To become Playwright tests. Unless stated otherwise: three items with the titles
 10. **Reload:** without clear items, numbers, colours, titles and queries are the same after a reload.
 11. **Reload deletes clear items:** add after A, give C no query but keep its title, and reload. The order is A, B, C, numbered 1–3, and the link has three items.
 12. **Reload with only clear items:** open `/workspace/`, add two items and reload. One clear item is left.
-13. **Unfinished edit:** start a scope edit in C and move A down. The edit in C is still open.
+13. **Unfinished edit:** start a scope edit in C and move A down. A dialog asks about the edit in C. Keep editing: nothing moves, the focus is back in the edit. Move A down again and choose Discard edit: A moves, and C shows its query as it was.
 14. **Keys after move:** move A down and press Alt+Down on B (item 1). A (item 2) is selected.
 15. **Keys and collapse:** collapse B and press Alt+Down on A. B expands and is selected. Alt+Down again selects C, and B stays expanded.
 16. **Keys after add:** add after A, then Escape. Item 2 is selected; Alt+Down selects B.
 17. **Keys on buttons:** with the focus on a card's Duplicate button, the arrow keys, Alt+Down, T and Escape do nothing. A digit selects the item with that number.
 18. **Query box:** type `(heart OR lung)` in an empty item: the visualisation follows while typing. Click its Duplicate button. The item is duplicated, and its box is hidden but its visualisation shows. Edit query shows the box, focused, above the visualisation. Remove the last bracket and press Tab: the box stays, with a warning.
 19. **EDITOR opened directly:** it looks and works as before (the existing EDITOR tests pass, with the same screenshot baselines).
-20. **Dark mode:** with a dark system setting, the WORKSPACE and its items are dark and the visualisation is white. An EDITOR opened directly looks the same as with a light setting.
+20. **Dark mode:** with System and a dark system setting, the WORKSPACE, its items and their visualisation are dark. An EDITOR opened directly looks the same as with a light setting.
 21. **Narrow screen:** at 375px wide the page doesn't scroll sideways.
 22. **Clear query:** clear B's query. Its title and the other items stay, also after a reload, and the focus stays on the button.
 23. **Title:** rename B in its card header. The link, the Clear query button's name and the tree label follow, also after a reload.
@@ -227,7 +231,7 @@ To become Playwright tests. Unless stated otherwise: three items with the titles
 - Clear query asks the item to clear itself (message `clearQuery`). The prototype doesn't have this button in the header.
 - The title field is in the WORKSPACE, which decides about titles: it puts its value in the item's query string, and sends it to the item (message `setTitle`) for the tree label. T sends `focusTitle`.
 - The prototype still has the summary, the title, Edit, Copy and demo buttons in the item, and Add in the card. It has no More menu, and neither has the WORKSPACE now.
-- The numbers change before the list does, at once in each item (`renumberItemReferences`, a direct call). What an item holds is always the newest; its `updateUrl` message is only a sign. An item that hasn't read its query yet (`itemIsReady`) loads again with the new numbers.
+- The numbers change before the list does, at once in each item (`renumberItemReferences`, a direct call). What an item holds is always the newest; its `updateUrl` message is only a sign. An item that isn't ready yet (it offers no direct calls, `infra/direct-calls.js`) loads again with the new numbers.
 - An item that loads without its scripts (WebKit, during quick changes) loads again, at most three times.
 - A moved item loses its own unfinished scope edit, because its iframe loads again.
 

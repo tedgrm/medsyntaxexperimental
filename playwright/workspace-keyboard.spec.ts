@@ -1,12 +1,12 @@
 // @ts-check
 import {test, expect, type Page} from './base-test';
 import {
-    captureAlerts, itemBox, itemFrame, itemQuery, linkQueries, normalise, openWorkspace, titleField,
-    waitForItems, workspaceItem,
+    captureAlerts, emptyItemInput, itemBox, itemFrame, itemQuery, linkQueries, normalise, openHeaderSection, openWorkspace, titleField,
+    waitForItems, workspaceItem, workspaceEditMode, withModule,
 } from './helpers';
 
-// Keyboard navigation in the WORKSPACE: product-development/keyboard-navigation.md (its scenarios have a
-// K before the number) and workspace-ux.md (14-17).
+// Keyboard navigation in the WORKSPACE: product-development/KEYBOARD-NAVIGATION.md (its scenarios have a
+// K before the number) and WORKSPACE-UX.md (14-17).
 
 const query = '(aa OR (bb AND cc)) AND dd';
 const topA = 'A: ' + query, topB = 'B: stroke NOT child*', topC = 'C: heart';
@@ -24,7 +24,7 @@ async function currentNode(page: Page): Promise<string> {
         if (!focused || focused.getAttribute('role') !== 'treeitem') {
             return '';
         }
-        const position = [...document.querySelectorAll('#myList iframe')].indexOf(frame);
+        const position = [...document.querySelectorAll('#item-list iframe')].indexOf(frame);
         return position + ': ' + focused.getAttribute('aria-label')!.replace(/\s+/g, ' ').replace(/ \)/g, ')').replace(/\( /g, '(');
     });
 }
@@ -120,12 +120,16 @@ test.describe('WORKSPACE starts with nothing selected', () => {
         await openWorkspace(page, items);
         let release = () => {};
         const gate = new Promise<void>((resolve) => { release = resolve; });
-        await page.route(/\/index\.html\?ws=0&/, async (route) => {
+        // The first item's address is ../index.html?ws=0#<its state>; a request has no #.
+        let held = false;
+        await page.route(/\/index\.html\?ws=0$/, async (route) => {
+            held = true;
             await gate;
             await route.continue();
         });
         await page.reload({waitUntil: 'commit'});
         await titleField(page, 1).focus();
+        await expect.poll(() => held).toBe(true);
         release();
         await waitForItems(page, 3);
         await page.waitForTimeout(300);
@@ -163,7 +167,8 @@ test.describe('WORKSPACE number keys', () => {
     test('from a card button, the colour switch and an item without focus in its tree', async ({page}) => {
         await button(page, 'Duplicate query 1').focus();
         await press(page, '2', 1, topB);
-        await page.getByRole('radio', {name: 'System', exact: true}).focus();
+        await openHeaderSection(page);
+        await page.getByLabel('Colours', {exact: true}).focus();
         await press(page, '3', 2, topC);
         await itemFrame(page, 2).locator('body').evaluate(() => (document.activeElement as HTMLElement).blur());
         await expect.poll(() => currentNode(page)).toBe('');
@@ -259,12 +264,13 @@ test.describe('WORKSPACE number keys', () => {
 
     test('switched off, they work only in navigation mode, also after a reload', async ({page}) => {
         const numberKeys = page.getByRole('checkbox', {name: 'Number keys work on the whole page'});
-        await page.getByText('Keyboard keys').click();
+        await openHeaderSection(page);
+        await page.getByText('Keyboard keys manual', {exact: true}).click();
         await expect(numberKeys).toBeChecked();
         await numberKeys.uncheck();
         await page.reload();
         await waitForItems(page, 3);
-        await page.getByText('Keyboard keys').click();
+        // The header section and Keyboard keys manual are still open.
         await expect(numberKeys).not.toBeChecked();
         const duplicate = button(page, 'Duplicate query 1');
         await duplicate.focus();
@@ -289,7 +295,7 @@ test.describe('WORKSPACE Escape and Safari full screen', () => {
             if (!isNew) {
                 return; // already listening
             }
-            const frames = [...document.querySelectorAll<HTMLIFrameElement>('#myList iframe')];
+            const frames = [...document.querySelectorAll<HTMLIFrameElement>('#item-list iframe')];
             [window, ...frames.map((frame) => frame.contentWindow!)].forEach((target) => {
                 target.addEventListener('keydown', (event) => {
                     if (event.key === 'Escape') {
@@ -373,7 +379,7 @@ test.describe('WORKSPACE keyboard navigation', () => {
         const compact = (text: string) => normalise(text).replace(/ \)/g, ')').replace(/\( /g, '(');
         await expect.poll(async () => compact(await itemQuery(page, 0))).toBe('(aa OR (bb AND ee)) AND dd');
         await expect.poll(async () => compact((await linkQueries(page))[0])).toBe('(aa OR (bb AND ee)) AND dd');
-        await expect.poll(() => page.evaluate(() => (window as any).eval('editMode'))).toBe(false);
+        await expect.poll(() => workspaceEditMode(page)).toBe(false);
     });
 
     test('editing a run keeps what is around it', async ({page}) => {
@@ -396,7 +402,7 @@ test.describe('WORKSPACE keyboard navigation', () => {
             await press(page, key, 0, outer);
             await expect(dynamicInput(page, 0)).toHaveCount(0);
             expect(await itemQuery(page, 0)).toBe(query);
-            await expect.poll(() => page.evaluate(() => (window as any).eval('editMode'))).toBe(false);
+            await expect.poll(() => workspaceEditMode(page)).toBe(false);
         });
 
         test(`cancel an edit of the whole query with ${key}`, async ({page}) => {
@@ -435,7 +441,7 @@ test.describe('WORKSPACE keyboard navigation', () => {
         await press(page, 'Enter', 0, 'A: xx OR (yy AND zz)');
         await expect.poll(async () => tidy(await itemQuery(page, 0))).toBe('xx OR (yy AND zz)');
         await expect.poll(async () => tidy((await linkQueries(page))[0])).toBe('xx OR (yy AND zz)');
-        await expect.poll(() => page.evaluate(() => (window as any).eval('editMode'))).toBe(false);
+        await expect.poll(() => workspaceEditMode(page)).toBe(false);
         await press(page, 'ArrowDown', 0, 'xx OR');
     });
 
@@ -449,14 +455,15 @@ test.describe('WORKSPACE keyboard navigation', () => {
         await press(page, 'Escape', 0, topA);
     });
 
-    test('emptying the whole query selects the item, and Enter then goes to its query box', async ({page}) => {
+    test('emptying the whole query selects the item, and Enter then goes to its input', async ({page}) => {
         await page.keyboard.press('Enter');
         await dynamicInput(page, 0).fill('');
         await press(page, 'Enter', 0, 'A');
-        await expect(itemBox(page, 0)).toBeVisible();
+        await expect(emptyItemInput(page, 0)).toBeVisible();
+        await expect(itemBox(page, 0)).toBeHidden();
         await expect(itemFrame(page, 0).locator('html')).toHaveClass(/item-is-current/);
         await page.keyboard.press('Enter');
-        await expect(itemBox(page, 0)).toBeFocused();
+        await expect(emptyItemInput(page, 0)).toBeFocused();
     });
 
     test('13. each way to select an item marks its whole query', async ({page}) => {
@@ -578,7 +585,7 @@ test.describe('WORKSPACE keyboard navigation', () => {
             await press(page, key, 2, 'C');
         }
         await page.keyboard.press('Enter');
-        await expect(itemBox(page, 2)).toBeFocused();
+        await expect(emptyItemInput(page, 2)).toBeFocused();
     });
 
     test('T on a whole query goes to the title, and the label follows title and query', async ({page}) => {
@@ -811,14 +818,19 @@ test.describe('WORKSPACE keyboard navigation', () => {
         }
     });
 
-    test('the arrow keys change the colours, without moving through items', async ({page}) => {
-        await page.getByRole('radio', {name: 'System', exact: true}).focus();
-        for (const name of ['Light', 'Dark', 'Greyscale']) {
-            await page.keyboard.press('ArrowRight');
-            await expect(page.getByRole('radio', {name, exact: true})).toBeChecked();
-            await expect(page.getByRole('radio', {name, exact: true})).toBeFocused();
-            await expect(page.locator('html')).toHaveAttribute('data-theme', name.toLowerCase());
-        }
+    // A <select> handles its own arrow keys, differently per browser (WebKit on macOS opens its menu), so they are not
+    // pressed here. Escape collapses the header section it is in (workspace-header-section.spec.ts).
+    test('the colour dropdown keeps the focus: the item keys do nothing on it, and a choice moves no item', async ({page}) => {
+        await openHeaderSection(page);
+        const colours = page.getByLabel('Colours', {exact: true});
+        await colours.focus();
+        await page.keyboard.press('t');
+        await expect(colours).toBeFocused();
+        await expect(colours).toHaveValue('light');
+        await colours.selectOption('dark');
+        await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+        await expect(colours).toBeFocused();
+        expect(await currentNode(page)).toBe('');
     });
 
     test('the marker of an item or scope is dashes in the item colour on white with a glow, and takes no space', async ({page}) => {
@@ -981,7 +993,7 @@ test.describe('WORKSPACE centering', () => {
         await page.waitForTimeout(200); // WebKit loses a wheel event during a scroll
         await page.mouse.wheel(0, 150);
         await expect.poll(() => offCenter(page, 3)).toBeGreaterThan(50);
-        await page.evaluate(() => (window as any).eval('fitItem(items[3])'));
+        await withModule(page, 'workspace/workspace.js', '({fitItem, items}) => fitItem(items[3])');
         expect(await offCenter(page, 3)).toBeGreaterThan(50);
     });
 });
@@ -1003,8 +1015,8 @@ test.describe('WORKSPACE marker colours', () => {
     };
 
     test('the dashes have the colour of each item, darkened where it is too bright', async ({page}) => {
-        await openWorkspace(page, Array.from({length: 10}, (_, n) => ({title: 'T' + (n + 1), query: 'heart'})));
-        const colors = ['E12A39', 'FFB407', '89CA26', '7527A1', '1F6FD1', '17B8C9', 'F2760C', '7A4A2B', '5B6B7B', '14613B'];
+        await openWorkspace(page, Array.from({length: 9}, (_, n) => ({title: 'T' + (n + 1), query: 'heart'})));
+        const colors = ['E12A39', 'FFB407', '89CA26', '7527A1', '1F6FD1', 'F2760C', '14613B', '17B8C9', '7A4A2B'];
         for (let n = 0; n < colors.length; n++) {
             await selectItem(page, n, `T${n + 1}: heart`);
             const item = [0, 2, 4].map((start) => parseInt(colors[n].slice(start, start + 2), 16));
@@ -1037,8 +1049,10 @@ test.describe('WORKSPACE marker colours', () => {
         expect(first.delay * 1000).toBeGreaterThan(-(Date.now() - start) - 50);
 
         await page.waitForTimeout(800);
-        await page.setViewportSize({width: 900, height: 900}); // draws it again
-        await expect.poll(async () => (await pulse(page)).delay).toBeLessThan(-0.6);
+        await page.setViewportSize({width: 900, height: 900}); // may draw it again
+        await withModule(itemFrame(page, 0), 'editor/item-keyboard.js', '({drawMarker}) => drawMarker()'); // does
+        await page.waitForTimeout(100);
+        expect((await pulse(page)).name).toBe('marker-pulse');
         expect((await pulse(page)).running).toBe(0);
     });
 

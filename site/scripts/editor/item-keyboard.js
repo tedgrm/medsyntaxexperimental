@@ -1,5 +1,5 @@
 // Keyboard navigation in an item (an EDITOR embedded in the WORKSPACE, ?ws=<id>).
-// See product-development/keyboard-navigation.md. Does nothing in an EDITOR that is opened directly.
+// See product-development/KEYBOARD-NAVIGATION.md. Does nothing in an EDITOR that is opened directly.
 //
 // The item has its own tree: the whole query (or the item itself, if its query is empty or has an error),
 // its scopes, and the scopes inside them. A scope is
@@ -8,11 +8,15 @@
 // The visualisation can't hold the tree: hovering walks through its siblings and parents. So the tree is
 // a visually hidden copy that has the focus, and a marker is drawn over the visualisation.
 
+import {MedsyntaxWarningsView} from '../ui/warnings-view.js';
+import {editorHost, scopeEditor, setEditMode, setScopeEditGuard} from './editor.js';
+import {emptyQueryInput, itemLabel, openQueryBox, queryBoxElement, queryBoxFocused} from './item.js';
+
 // The current node: indexes of scopes from the top level. [] is the top node: the whole query, or the item.
 let currentPath = [];
 
 const treeElement = document.createElement('div');
-const markerElement = document.createElement('div');
+export const markerElement = document.createElement('div');
 
 // --- Scopes, from the rendered visualisation
 
@@ -45,7 +49,7 @@ function scopesIn(element) {
 function wholeQueryScope() {
     const searchString = document.getElementById('search-string');
     // Scope editing is off while brackets or quotes are unbalanced.
-    if (!searchString || queryHasError() || queryBoxElement.value.trim() === '') {
+    if (!searchString || MedsyntaxWarningsView.structureIsBroken() || queryBoxElement.value.trim() === '') {
         return null;
     }
     const scopes = scopesIn(searchString);
@@ -136,13 +140,18 @@ function treeHasFocus() {
     return treeElement.contains(document.activeElement);
 }
 
-function rebuildTree() {
-    const hadFocus = treeHasFocus();
-    currentPath = validPath(currentPath);
+// The tree of the scopes in the visualisation as it is now
+function buildTree() {
     const root = treeNode([], topNodeLabel());
     appendScopes(root, topScopes(), []);
     treeElement.replaceChildren(root);
     updateTreeLabel();
+}
+
+export function rebuildTree() {
+    const hadFocus = treeHasFocus();
+    currentPath = validPath(currentPath);
+    buildTree();
     if (hadFocus) {
         selectNode(currentPath);
     } else {
@@ -150,7 +159,7 @@ function rebuildTree() {
     }
 }
 
-function updateTreeLabel() {
+export function updateTreeLabel() {
     treeElement.setAttribute('aria-label', itemLabel());
     const root = nodeElement([]);
     if (root) {
@@ -158,7 +167,13 @@ function updateTreeLabel() {
     }
 }
 
+// The current node gets the tab stop. currentPath comes from the visualisation (a click, validPath), and the tree is
+// built after each rendering: when the visualisation changed since (found by Bombadil), the tree is built again.
 function updateTabStop() {
+    if (!nodeElement(currentPath)) {
+        currentPath = validPath(currentPath);
+        buildTree();
+    }
     treeElement.querySelectorAll('[role=treeitem]').forEach((node) => {
         node.tabIndex = -1;
     });
@@ -177,9 +192,9 @@ function selectNode(path) {
 }
 
 // With the keyboard: the WORKSPACE also centers the item. Not after a click: the page must not move then.
-function selectTopNode() {
+export function selectTopNode() {
     selectNode([]);
-    sendToWorkspace('centerItem', null);
+    editorHost.send('centerItem', null);
 }
 
 function selectNodeOrTopNode(path) {
@@ -219,29 +234,35 @@ function rectsOfScope(scope) {
 let markedNode = null;
 let markedSince = 0;
 
-function drawMarker() {
-    markerElement.replaceChildren();
+// It also runs in a ResizeObserver. There it moves the boxes it has instead of making new ones: iframe-resizer
+// observes every new positioned element, and new ones in each round give WebKit's "ResizeObserver loop" error.
+export function drawMarker() {
     const shown = treeHasFocus();
     const node = shown ? currentPath.join('.') : null;
     if (node !== markedNode) {
         markedNode = node;
         markedSince = performance.now();
+        markerElement.replaceChildren(); // new boxes, whose pulse starts
     }
     const scope = shown ? scopeAt(currentPath) : null;
     document.documentElement.classList.toggle('item-is-current', shown && !scope);
-    if (!scope) {
-        return;
+    const rects = scope ? rectsOfScope(scope) : [];
+    while (markerElement.children.length > rects.length) {
+        markerElement.lastElementChild.remove();
     }
     const gap = 3;
-    rectsOfScope(scope).forEach((rect) => {
-        const box = document.createElement('div');
-        box.className = 'current-scope';
-        box.style.animationDelay = markedSince - performance.now() + 'ms';
+    rects.forEach((rect, index) => {
+        let box = markerElement.children[index];
+        if (!box) {
+            box = document.createElement('div');
+            box.className = 'current-scope';
+            box.style.animationDelay = markedSince - performance.now() + 'ms';
+            markerElement.append(box);
+        }
         box.style.left = rect.left + window.scrollX - gap + 'px';
         box.style.top = rect.top + window.scrollY - gap + 'px';
         box.style.width = rect.right - rect.left + 2 * gap + 'px';
         box.style.height = rect.bottom - rect.top + 2 * gap + 'px';
-        markerElement.append(box);
     });
 }
 
@@ -250,9 +271,18 @@ function drawMarker() {
 // Edit these neighbouring parts of the visualisation; path is the node to go back to.
 function startKeyboardScopeEdit(path, nodes) {
     editedPath = path;
-    startScopeEdit($(nodes));
-    // The spaces around a run belong to its neighbours.
-    $('#dynamic-input').val($('#dynamic-input').val().trim());
+    keyboardScopeEdit = true;
+    const started = scopeEditor.start($(nodes));
+    keyboardScopeEdit = false;
+    if (started) {
+        trimScopeEdit();
+    }
+}
+
+// The spaces around a run belong to its neighbours.
+function trimScopeEdit() {
+    const input = scopeEditor.input();
+    input.value = input.value.trim();
 }
 
 function onTopNodeKey(key) {
@@ -262,7 +292,7 @@ function onTopNodeKey(key) {
     } else if (key === 'Enter') {
         openQueryBox();
     } else if (key.toLowerCase() === 't') {
-        sendToWorkspace('focusTitle', null);
+        editorHost.send('focusTitle', null);
     } else if (/^Arrow(Down|Right|Left)$/.test(key) && scope && scope.children.length) {
         // It has no neighbours: Right goes into it from the start, Left from the end.
         selectNode([key === 'ArrowLeft' ? scope.children.length - 1 : 0]);
@@ -294,7 +324,7 @@ function onTreeKey(event) {
     if (event.altKey) {
         if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
             event.preventDefault();
-            sendToWorkspace('moveFocus', event.key === 'ArrowUp' ? -1 : 1);
+            editorHost.send('moveFocus', event.key === 'ArrowUp' ? -1 : 1);
         }
         return;
     }
@@ -317,29 +347,123 @@ function onTreeKey(event) {
 
 let editedPath = [];
 
+// The node that a scope edit goes back to
+export function setEditedPath(path) {
+    editedPath = path;
+}
+
 function endScopeEdit() {
     // focusout may not fire when the dynamic input is removed.
     setEditMode(false);
     selectNodeOrTopNode(editedPath);
 }
 
+// The WORKSPACE calls this before a button runs (workspace/unfinished-edit.js): 'accept' the open scope edit
+// (as Enter), 'discard' it, or anything else to keep editing. Returns whether the edit is closed; when it is
+// not, the focus is back in it.
+export function settleScopeEdit(choice) {
+    if (choice === 'accept') {
+        scopeEditor.confirm();
+    } else if (choice === 'discard') {
+        scopeEditor.cancel();
+    }
+    const input = scopeEditor.input();
+    // A discarded edit of an empty item leaves its blank input (item.js): the edit is closed.
+    if (input && !scopeEditor.isBlank()) {
+        window.focus();
+        input.focus();
+        return false;
+    }
+    endScopeEdit();
+    return true;
+}
+
+// --- One scope edit in the WORKSPACE
+// A scope edit waits while another item has one open: the WORKSPACE asks about that one first
+// (askBeforeScopeEdit, workspace/unfinished-edit.js), and calls resumeScopeEdit once it is closed, or
+// cancelPendingScopeEdit when it stays open. The focus is then in that other edit.
+
+// true while startKeyboardScopeEdit starts an edit: it trims the text
+let keyboardScopeEdit = false;
+// {nodes, path, trim}, or {emptyInput: true}: the edit that waits
+let pendingScopeEdit = null;
+
+// The scope editor of an item asks this first (setScopeEditGuard, editor.js).
+function scopeEditMayStart(scope) {
+    if (!editorHost.otherScopeEditIsOpen()) {
+        return true;
+    }
+    pendingScopeEdit = {nodes: $(scope).toArray(), path: editedPath, trim: keyboardScopeEdit};
+    editorHost.askBeforeScopeEdit();
+    return false;
+}
+
+// Focusing the input of an empty item (item.js) starts an edit too.
+export function emptyInputMayFocus() {
+    if (!editorHost.otherScopeEditIsOpen()) {
+        return true;
+    }
+    pendingScopeEdit = {emptyInput: true};
+    editorHost.askBeforeScopeEdit();
+    return false;
+}
+
+// The WORKSPACE calls this once no other item has a scope edit open. The visualisation may have changed in
+// the meantime (references): then the scope at the same place, if there is one.
+export function resumeScopeEdit() {
+    const pending = pendingScopeEdit;
+    pendingScopeEdit = null;
+    if (!pending) {
+        return;
+    }
+    window.focus();
+    if (pending.emptyInput) {
+        const input = emptyQueryInput();
+        if (input) {
+            input.focus();
+        }
+        return;
+    }
+    editedPath = pending.path;
+    let nodes = pending.nodes.length && pending.nodes.every((node) => document.contains(node))
+        ? pending.nodes : null;
+    if (!nodes) {
+        const scope = scopeAt(validPath(pending.path));
+        nodes = scope && scope.nodes.length ? scope.nodes : null;
+    }
+    if (!nodes) {
+        selectNodeOrTopNode(validPath(pending.path));
+        return;
+    }
+    if (scopeEditor.start($(nodes)) && pending.trim) {
+        trimScopeEdit();
+    }
+}
+
+export function cancelPendingScopeEdit() {
+    pendingScopeEdit = null;
+}
+
 function onScopeEditKey(event) {
     if (event.key === 'Enter') {
         event.preventDefault();
-        if (document.getElementById('dynamic-input')) {
-            document.getElementById('dynamic-input').focus(); // invalid: keep editing
+        // Still the same input: invalid, keep editing. A new one is that of an item the edit emptied (item.js).
+        if (scopeEditor.input() === event.target) {
+            event.target.focus();
         } else {
             endScopeEdit();
         }
     } else if ((event.key === 'Escape' || event.key === 'Tab') && !event.isComposing) {
         // Escape: Safari stays in full screen. Tab: the focus stays on the node; the next Tab leaves the item.
         event.preventDefault();
-        syntaxCheck('query-input1', 'medsyntax-target1', true);
+        scopeEditor.cancel();
         endScopeEdit();
     }
 }
 
-if (ws) {
+// Only in an item (hosts/workspace-host.js)
+export const setUpItemKeyboard = () => editorHost.setUpItem(() => {
+    setScopeEditGuard(scopeEditMayStart);
     treeElement.id = 'item-tree';
     treeElement.setAttribute('role', 'tree');
     document.body.prepend(treeElement);
@@ -347,7 +471,6 @@ if (ws) {
     document.body.append(markerElement);
 
     rebuildTree();
-    $(document).ready(rebuildTree);
     document.addEventListener('medsyntax:rendered', () => {
         // Typing in the query box: back to the item.
         if (queryBoxFocused) {
@@ -388,7 +511,7 @@ if (ws) {
         if (inTree) {
             event.preventDefault();
         }
-        sendToWorkspace('selectNumber', {digit: event.key, inTree});
+        editorHost.send('selectNumber', {digit: event.key, inTree});
     });
 
     // Clicking an item or scope makes it the current node. On a scope this starts its edit, as before.
@@ -406,4 +529,4 @@ if (ws) {
             selectNode([]);
         }
     });
-}
+});

@@ -3,14 +3,15 @@
 
 const colorModeKey = 'medsyntaxqa-color-mode';
 const colorModes = ['system', 'light', 'dark', 'greyscale'];
+const defaultColorMode = 'light';
 const systemIsDark = window.matchMedia('(prefers-color-scheme: dark)');
 
 function storedColorMode() {
     try {
         const stored = localStorage.getItem(colorModeKey);
-        return colorModes.includes(stored) ? stored : 'system';
+        return colorModes.includes(stored) ? stored : defaultColorMode;
     } catch (error) { // storage is blocked
-        return 'system';
+        return defaultColorMode;
     }
 }
 
@@ -45,8 +46,7 @@ applyTheme();
 systemIsDark.addEventListener('change', applyTheme);
 
 document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('input[name="color-mode"]').forEach((radio) => {
-        radio.checked = radio.value === colorMode;
-        radio.addEventListener('change', () => setColorMode(radio.value));
-    });
+    const colorModeChoice = document.getElementById('color-mode');
+    colorModeChoice.value = colorMode;
+    colorModeChoice.addEventListener('change', () => setColorMode(colorModeChoice.value));
 });

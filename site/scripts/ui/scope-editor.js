@@ -1,0 +1,182 @@
+// The scope editor: hover over the visualisation to pick a scope, click to edit it in the dynamic input
+// (#dynamic-input), Enter to confirm. editor.js creates it (scopeEditor) and passes in what it needs; the item modules
+// and unfinished-edit.js use that one too. Uses jQuery (a global) and core/rules/.
+//
+// create({target, mayStart, onConfirm, onCancel, onEditMode})
+//   target             the element of the visualisation
+//   mayStart(scope)    whether an edit may start now
+//   onConfirm(query)   an edit was accepted: the new query. Renders it, which removes the dynamic input.
+//   onCancel()         an edit is cancelled: renders the query as it was
+//   onEditMode(editing)  the dynamic input got or lost the focus
+// →
+//   enableHover()      lets the pointer pick a scope in the visualisation; after each rendering
+//   start(scope)       replaces these neighbouring parts (jQuery) of the visualisation with the dynamic input. Returns
+//                      whether it started.
+//   confirm()          accepts the edit, as Enter. Returns false if it can't be (an alert says why): it stays open.
+//                      Also false, and nothing happens, when no edit is open.
+//   cancel()           undoes the edit
+//   input()            the dynamic input in the page, or null
+//   isBlank()          whether that is the input of an empty item (item.js) with nothing typed in it
+//   createInput(text)  a dynamic input, not yet in the page; size it with fitTextarea once it is
+// fitTextarea(element, updateHeight, targetWidth)   sizes a textarea, also the query box
+
+import {MedsyntaxRules} from '../core/rules/index.js';
+
+export const MedsyntaxScopeEditor = (() => {
+    function fitTextarea(element, updateHeight, targetWidth) {
+        element.style.height = "50px";
+        if (targetWidth > 0) {
+            if (bracketAncestorCount(element) > 0) {
+                element.style.width = (targetWidth) - (bracketAncestorCount(element) * 25) + "px";
+            }
+        } else {
+            element.style.width = ($(window).width() - 200) + "px";
+        }
+        if (updateHeight) {
+            element.style.height = "1px";
+            element.style.height = (12 + element.scrollHeight) + "px";
+        }
+    }
+
+    function bracketAncestorCount(element) {
+        // number of brackets in ancestors
+        let nodes = [];
+        let element1 = element;
+        nodes.push(element1);
+        while (element1.parentElement) {
+            if (element1.parentElement.classList.contains('brackets')) {
+                nodes.unshift(element1.parentElement);
+            }
+            element1 = element1.parentElement;
+        }
+        return nodes.length;
+    }
+
+    // The alert for a finding that keeps a scope edit from being accepted
+    function problemMessage(finding) {
+        const problem = {
+            'quotes': () => 'number of ' + finding.quote + ' error',
+            'round-brackets': () => '( or ) bracket error',
+            'square-brackets': () => '[ or ] bracket error',
+        }[finding.rule]();
+        return problem + ': please fix before pressing Enter';
+    }
+
+    function create({target, mayStart, onConfirm, onCancel, onEditMode}) {
+        // The width of the visualisation when the last edit started, for the size of the dynamic input
+        let targetWidth;
+
+        function enableHover() {
+            let elementForHover;
+            $(target).find('.search-string div').mousemove(function () {
+                if (elementForHover !== this) {
+                    if ($(this).hasClass('hover')) {
+                        return false;
+                    }
+                    makeEditScope(this);
+                    elementForHover = this;
+                }
+
+                elementForHover = null;
+                return false;
+            });
+        }
+
+        // Determine edit scope: a bracketed part on its own, or else the part with its neighbours on both sides, up to
+        // the nearest bracketed ones
+        function makeEditScope(element) {
+            $(target).find('div').removeClass('hover').off('mousedown');
+
+            let part = $(element);
+            if (part.parent().hasClass('square-brackets')) {
+                part = part.parent();
+            }
+            const scope = part.hasClass('brackets') ? part
+                : part.add(part.prevUntil('.brackets')).add(part.nextUntil('.brackets'));
+            scope.addClass('hover').mousedown(hoverMouseDown);
+        }
+
+        // Start edit on mouse down method
+        function hoverMouseDown(event) {
+            event.preventDefault();
+            start($(".hover"));
+        }
+
+        // The open dynamic input, or null. Also that of an empty item (item.js).
+        function input() {
+            return document.getElementById('dynamic-input');
+        }
+
+        function isBlank() {
+            const open = input();
+            return Boolean(open && open.classList.contains('empty-query-input') && open.value.trim() === '');
+        }
+
+        function start(scope) {
+            if (!mayStart(scope)) {
+                return false;
+            }
+            targetWidth = $(target).width();
+            $(target).find('div').off('mousemove');
+
+            const text = scope.text();
+            scope.wrapAll("<div class='newInputTarget' />");
+            const newInput = createInput(text);
+            $(target).find('.newInputTarget').replaceWith(newInput);
+            fitTextarea(newInput, true, targetWidth);
+            newInput.focus();
+            return true;
+        }
+
+        function createInput(text) {
+            const newInput = document.createElement('textarea');
+            newInput.id = 'dynamic-input';
+            newInput.className = 'dynamic-input';
+            newInput.value = text;
+            newInput.addEventListener('focusin', () => onEditMode(true));
+            newInput.addEventListener('focusout', () => onEditMode(false));
+            newInput.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter') {
+                    confirm();
+                }
+            });
+            newInput.addEventListener('keyup', () => fitTextarea(newInput, true, targetWidth));
+            return newInput;
+        }
+
+        function confirm() {
+            // Nothing to enter: no edit is open (Back or Forward can render the query while the EDITOR's
+            // unfinished-edit dialog asks about one; found by Bombadil), or only an empty item's blank input.
+            if (!input() || isBlank()) {
+                return false;
+            }
+            const emptyItem = $("#dynamic-input").hasClass('empty-query-input');
+            const dyText = $("#dynamic-input").val();
+            $("#dynamic-input").val(dyText.replace(/\n/g, ' '));
+            // As text, never as HTML: it can come from a shared link
+            $("#dynamic-input").append($('<div id="entered-text">').text(" " + $("#dynamic-input").val() + " "));
+            let str = $(target).text();
+
+            // Only with the brackets and quotes right (core/rules/): the first that is wrong, in an alert
+            const [problem] = MedsyntaxRules.structureFindings(str);
+            if (problem) {
+                alert(problemMessage(problem));
+                $("#entered-text").remove();
+                return false;
+            }
+
+            str = str.replace(/  +/g, ' ');
+            if (emptyItem) {
+                str = str.trim(); // it is the whole query
+            }
+            onConfirm(str);
+            return true;
+        }
+
+        $(target).mouseleave(() => $('.hover').removeClass('hover'));
+
+        return {enableHover, start, confirm, cancel: onCancel, input, isBlank, createInput};
+    }
+
+    return {create, fitTextarea};
+})();

@@ -1,16 +1,17 @@
 // @ts-check
 import {test, expect, type Page} from './base-test';
-import {enterItemQuery, enterQuery, itemFrame, openItemBox, openWorkspace, queryBox, target} from './helpers';
+import {enterItemQuery, enterQuery, itemFrame, openItemBox, openWorkspace, queryBox, target, withModule} from './helpers';
 
-// EDITOR (site/index.html): sharing via the link. The query and title are
-// compressed with LZString into ?query=…&querytitle=…, and restored on load.
+// EDITOR (site/index.html): sharing via the link. The query and title are compressed with LZString into
+// #query=…&querytitle=… (after the #, so the server never gets them), and restored on load. Links from before
+// December 2026 have them in the query string (?query=…), and still open.
 
-/** Build a link the way the EDITOR does, using its own LZString. */
-async function makeLink(page: Page, query: string, title: string) {
-    return page.evaluate(([q, t]) => {
+/** Build a link the way the EDITOR does (or, with `older`, did before December 2026), using its own LZString. */
+async function makeLink(page: Page, query: string, title: string, older = false) {
+    return page.evaluate(([q, t, start]) => {
         const lz = (window as any).LZString;
-        return `/index.html?query=${lz.compressToEncodedURIComponent(q)}&querytitle=${lz.compressToEncodedURIComponent(t)}`;
-    }, [query, title]);
+        return `/index.html${start}query=${lz.compressToEncodedURIComponent(q)}&querytitle=${lz.compressToEncodedURIComponent(t)}`;
+    }, [query, title, older ? '?' : '#']);
 }
 
 test.describe('EDITOR sharing', () => {
@@ -39,6 +40,48 @@ test.describe('EDITOR sharing', () => {
         await expect(queryBox(page)).toHaveValue('lung NOT cancer');
         await expect(page).toHaveTitle('MedSyntax: Lungs');
         await expect(target(page).locator('.boolean.not')).toHaveCount(1);
+    });
+
+    test('an older link, in the query string, opens and moves after the #, without a Back step', async ({page}) => {
+        const length = await page.evaluate(() => history.length);
+        await page.goto(await makeLink(page, 'lung NOT cancer', 'Lungs', true));
+
+        await expect(queryBox(page)).toHaveValue('lung NOT cancer');
+        await expect(page).toHaveTitle('MedSyntax: Lungs');
+        await expect.poll(() => new URL(page.url()).search).toBe('');
+        expect(new URL(page.url()).hash).toMatch(/[#&]query=./);
+        // Replaced, not added: the same history as a plain goto
+        expect(await page.evaluate(() => history.length)).toBe(length + 1);
+    });
+
+    test('an older link with a # added (#top) still opens its query', async ({page}) => {
+        await page.goto(await makeLink(page, 'lung NOT cancer', 'Lungs', true) + '#top');
+
+        await expect(queryBox(page)).toHaveValue('lung NOT cancer');
+        await expect(page.locator('#query-title1')).toHaveValue('Lungs');
+        await expect.poll(() => new URL(page.url()).search).toBe('');
+    });
+
+    test('the link keeps the query and title after the #, with no query string', async ({page}) => {
+        await page.locator('#query-title1').fill('Heart search');
+        await enterQuery(page, 'heart AND lung');
+        await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/[#&]query=./);
+        const url = new URL(page.url());
+        expect(url.search).toBe('');
+        expect(url.hash).toMatch(/[#&]querytitle=./);
+    });
+
+    test('a link that differs only after the # shows its query', async ({page}) => {
+        await enterQuery(page, 'heart');
+        await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/[#&]query=./);
+        // Pasted in the address bar: the same page, another #. No page loads.
+        await page.evaluate(() => (window as any).loadedOnce = true);
+        await page.goto(await makeLink(page, 'lung NOT cancer', 'Lungs'));
+
+        await expect(queryBox(page)).toHaveValue('lung NOT cancer');
+        await expect(page.locator('#query-title1')).toHaveValue('Lungs');
+        await expect(target(page).locator('.boolean.not')).toHaveCount(1);
+        expect(await page.evaluate(() => (window as any).loadedOnce)).toBe(true);
     });
 
     test('a link with an unreadable query opens an empty EDITOR', async ({page}) => {
@@ -90,7 +133,7 @@ test.describe('EDITOR link after a pause', () => {
     const changes = (page: Page) => page.evaluate(() => (window as any).historyChanges);
     /** The query in the current link */
     const linkQuery = (page: Page) => page.evaluate(() => (window as any).LZString
-        .decompressFromEncodedURIComponent(new URLSearchParams(location.search).get('query') || '') || '');
+        .decompressFromEncodedURIComponent(new URLSearchParams(location.hash.slice(1)).get('query') || '') || '');
 
     async function type(page: Page, text: string) {
         await queryBox(page).focus();
@@ -169,7 +212,7 @@ test.describe('EDITOR link after a pause', () => {
         await page.reload();
         await type(page, 'heart AND lung');
         // Not a click: that would leave the box, which writes the link too.
-        await page.evaluate(() => (window as any).copyLinkFunction());
+        await withModule(page, 'editor/editor.js', '({copyLinkToClipboard}) => copyLinkToClipboard()');
         const copied = await page.evaluate(() => (window as any).copied[0]);
         expect(copied).toBe(page.url());
         expect(await linkQuery(page)).toBe('heart AND lung');
@@ -240,10 +283,10 @@ test.describe('EDITOR link in a WORKSPACE item', () => {
         await openItemBox(page, 0);
         await page.keyboard.press('End');
         await page.keyboard.type(' AND lung', {delay: 20});
-        // At once, without waiting for a pause: the WORKSPACE and the item's own link
-        expect(await itemFrame(page, 0).locator('html').evaluate(() => (window as any).itemQueryString)).toContain('query=');
+        // At once, without waiting for a pause: the WORKSPACE and the item's own link (its state is after the #)
+        expect(await itemFrame(page, 0).locator('html').evaluate(() => (window as any).medsyntaxItemCalls.queryString())).toContain('query=');
         expect(await itemFrame(page, 0).locator('html').evaluate(() => (window as any).LZString
-            .decompressFromEncodedURIComponent(new URLSearchParams(location.search).get('query') || ''))).toBe('heart AND lung');
+            .decompressFromEncodedURIComponent(new URLSearchParams(location.hash.slice(1)).get('query') || ''))).toBe('heart AND lung');
         await enterItemQuery(page, 0, 'lung');
         expect(await page.evaluate(() => history.length)).toBe(length);
     });

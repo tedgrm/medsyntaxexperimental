@@ -1,0 +1,283 @@
+// Bombadil spec for the WORKSPACE (site/workspace/index.html) and its items, the EDITORs in its iframes.
+// Bombadil explores the page with random clicks, typing, Back, Forward and Reload, and checks these properties in
+// every state it reaches. Run it with `npm run bombadil-workspace` while `npm start` serves the site.
+
+import {always, extract} from '@antithesishq/bombadil';
+import {actions, getFingerprint, registerCustomAction, weighted} from '@antithesishq/bombadil/browser';
+import {defaultActions} from '@antithesishq/bombadil/browser/defaults';
+// Bombadil's own helpers for its default clicks; available at runtime, but not in the package's type exports
+// @ts-ignore
+import {ClickablePoints, Viewport, isVisible, queryAll} from '@antithesishq/bombadil/browser/dom';
+import {MedsyntaxTimingMarks} from '../site/scripts/infra/timing-marks.js';
+import {catchesUp, catchesUpWith, itemReadyBound, staysRight, workspaceBound} from './liveness.ts';
+
+// No uncaught exceptions, unhandled rejections, console errors or HTTP error codes.
+export * from '@antithesishq/bombadil/browser/defaults/properties';
+
+// --- What the properties look at ---
+
+// The WORKSPACE's own page, not another page of the site that exploration reached
+const onWorkspace = extract((state) => state.document.getElementById('item-list') !== null);
+
+// '#e6194b' as the browser writes a colour in a style: 'rgb(230, 25, 75)'
+function rgb(hex: string) {
+    const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim());
+    return match ? `rgb(${match.slice(1).map((part) => parseInt(part, 16)).join(', ')})` : hex.trim();
+}
+
+// Per item, in the order of the list: its badge, its title field, and what its EDITOR shows (null while its page
+// isn't there or hasn't started). An open scope edit is the dynamic input, except the blank input of an empty item
+// (as hasOpenScopeEdit in editor/main.js).
+//  - loading: the WORKSPACE is loading it (a start of itemReady in its timeline, infra/timing-marks.js); ready: its
+//    EDITOR offered its direct calls and the WORKSPACE has finished loading it; failed, missing: what the card shows
+//  - page: when the document in its iframe started (performance.timeOrigin): a new one for every load
+//  - cardColor, itemColor: --item-color of the card and inside the item; itemTheme: the item's data-theme
+//  - treeLabel: the item's label (editor/item.js: its title, or Query <number>)
+//  - database: the database the item checks against (#warnings-database); visualisation: its text without spaces,
+//    null during a scope edit
+//  - references: the reference chips in the visualisation: the number, and the colour of the chip drawn over it
+const itemsOnPage = extract((state) => [...state.document.querySelectorAll('#item-list > li.item')].map((li) => {
+    const frame = li.querySelector('iframe') as HTMLIFrameElement | null;
+    const doc = frame?.contentDocument ?? null;
+    const box = doc?.getElementById('query-input1') as HTMLTextAreaElement | null;
+    const dynamic = doc?.getElementById('dynamic-input') as HTMLTextAreaElement | null;
+    const blankEmptyInput = Boolean(dynamic && dynamic.classList.contains('empty-query-input')
+        && dynamic.value.trim() === '');
+    const element = li as HTMLElement;
+    const id = element.id.replace('li_item_', '');
+    const loading = state.window.performance
+        .getEntriesByName(MedsyntaxTimingMarks.startPrefix + 'itemReady:' + id, 'mark').length > 0;
+    const offered = Boolean((frame?.contentWindow as any)?.medsyntaxItemCalls);
+    const target = doc?.getElementById('medsyntax-target1') ?? null;
+    const drawn = [...(doc?.querySelectorAll('#item-refs .drawn-ref') ?? [])] as HTMLElement[];
+    return {
+        id,
+        page: (frame?.contentWindow as Window | null)?.performance?.timeOrigin ?? null,
+        badge: li.querySelector('[data-part="badge"]')?.textContent ?? '',
+        title: (li.querySelector('[data-part="title"]') as HTMLInputElement | null)?.value ?? '',
+        query: box ? box.value : null,
+        openScopeEdit: Boolean(dynamic) && !blankEmptyInput,
+        loading,
+        ready: offered && !loading,
+        failed: element.dataset.loading === 'failed',
+        missing: element.classList.contains('is-missing'),
+        cardColor: element.style.getPropertyValue('--item-color').trim(),
+        itemColor: doc?.documentElement?.style.getPropertyValue('--item-color').trim() ?? '',
+        itemTheme: doc?.documentElement?.dataset.theme ?? '',
+        treeLabel: doc?.getElementById('item-tree')?.getAttribute('aria-label') ?? null,
+        database: (doc?.getElementById('warnings-database') as HTMLElement | null)?.dataset.database ?? null,
+        visualisation: !target || target.querySelector('.dynamic-input') ? null
+            : (target.textContent ?? '').replace(/\s+/g, ''),
+        references: [...(target?.querySelectorAll('.item-ref') ?? [])].map((chip, position) => ({
+            key: Number((chip as HTMLElement).dataset.key),
+            problem: chip.classList.contains('has-problem'),
+            color: drawn[position]?.style.backgroundColor ?? '',
+        })),
+    };
+}));
+
+// The WORKSPACE's colour theme (currentTheme of workspace/color-mode.js, a classic script) and database choice
+const workspaceTheme = extract((state) => {
+    const currentTheme = (state.window as any).currentTheme;
+    return typeof currentTheme === 'function' ? String(currentTheme()) : null;
+});
+const chosenDatabase = extract((state) =>
+    (state.document.getElementById('database-choice') as HTMLSelectElement | null)?.value ?? null);
+
+// The items in the link (infra/url-state.js): after the #, items=<one JSON array, compressed with LZString>, each item
+// an array of [name, text] pairs with its query and querytitle as plain text. Older links (the first one opened can
+// be one): <position, 9 digits>iframequery in the query string, each an item's EDITOR query string compressed with
+// LZString, with its own query and querytitle compressed again.
+const itemsInLink = extract((state) => {
+    const lz = (state.window as any).LZString;
+    if (!lz) {
+        return [];
+    }
+    const decompress = (value: string | null) => (value && lz.decompressFromEncodedURIComponent(value)) || '';
+    const url = new URL(state.window.location.href);
+    const items = new URLSearchParams(url.hash.replace(/^#/, '')).get('items');
+    if (items !== null) {
+        try {
+            const list = JSON.parse(decompress(items));
+            return (Array.isArray(list) ? list : []).map((pairs: [string, string][]) => {
+                const item = new Map(Array.isArray(pairs) ? pairs : []);
+                return {query: String(item.get('query') ?? ''), title: String(item.get('querytitle') ?? '')};
+            });
+        } catch (error) {
+            return [];
+        }
+    }
+    const params = [...url.searchParams]
+        .filter(([key]) => /^[0-9]{9}iframequery$/.test(key))
+        .sort(([a], [b]) => a.localeCompare(b));
+    return params.map(([, value]) => {
+        const item = new URLSearchParams(decompress(value).replace(/^&/, ''));
+        return {query: decompress(item.get('query')), title: decompress(item.get('querytitle'))};
+    });
+});
+
+// --- Properties ---
+
+// Only one scope edit is open in the whole WORKSPACE (workspace-one-scope-edit).
+export const atMostOneScopeEdit = always(
+    () => itemsOnPage.current.filter((item) => item.openScopeEdit).length <= 1,
+);
+
+// The list never becomes empty: removing the last item leaves one.
+export const alwaysAnItem = always(() => !onWorkspace.current || itemsOnPage.current.length >= 1);
+
+// The badges number the items 1, 2, 3, ... in the order of the list.
+export const badgesNumberTheItems = always(
+    () => itemsOnPage.current.every((item, position) => item.badge === String(position + 1)),
+);
+
+// The link keeps up with the list: once things settle, it holds every item, in order, with the query its EDITOR
+// shows and the title in its card header. Whitespace at the ends is ignored. An item that the WORKSPACE is still
+// loading can't be compared yet, so it counts as right: Bombadil's interception of script requests can keep items
+// loading for 10 seconds and more (liveness.ts), most of all with browsers in parallel (npm run
+// bombadil-fuzz-workspace). itemsGetReady catches an item that never gets ready, and a lost link shows once it has.
+const same = (a: string, b: string) => a.trim() === b.trim();
+export const linkFollowsItems = catchesUp(() => {
+    if (!onWorkspace.current) {
+        return true;
+    }
+    const onPage = itemsOnPage.current;
+    const inLink = itemsInLink.current;
+    return onPage.length === inLink.length && onPage.every((item, position) => item.loading || (
+        item.query !== null
+        && same(item.query, inLink[position].query)
+        && same(item.title, inLink[position].title)));
+}, workspaceBound);
+
+// --- Loading and the view catching up (liveness.ts) ---
+
+const readyItems = () => itemsOnPage.current.map((item, position) => ({item, position}))
+    .filter(({item}) => item.ready);
+
+// Every load of an item ends: it gets ready, or the card says it didn't load (its own limit is 20 s,
+// workspace/item-loading.js). Per load, not for all items at once: Moving, adding and duplicating items, and a database
+// change that rewrites the references of an item that isn't ready, load items again, so under fuzz (an action every
+// 0.2 s, a load of 7 to 10 s) there may be no moment with every item ready, while no item is stuck. A load that is
+// replaced by a new one (another page in the iframe) or an item that is removed needs no more waiting.
+const isSettled = (item: {ready: boolean, failed: boolean}) => item.ready || item.failed;
+export const itemsGetReady = catchesUpWith(() => {
+    const loads = itemsOnPage.current.filter((item) => !isSettled(item)).map(({id, page}) => ({id, page}));
+    return loads.length === 0 ? null : () => loads.every(({id, page}) => {
+        const item = itemsOnPage.current.find((now) => now.id === id);
+        return !item || isSettled(item) || item.page !== page;
+    });
+}, itemReadyBound);
+
+// Against the dev server, which has every file, no card fails to load and no item's page is gone.
+export const noItemFailsOnHealthyServer = always(() => itemsOnPage.current.every((item) => !item.failed && !item.missing));
+
+// An item that isn't ready is one the WORKSPACE is loading (again, on purpose: a move, a repair, a database change),
+// or one that failed: a ready item never drops back to not ready by itself (an iframe that navigates or reloads).
+export const readyItemStaysReady = always(() => itemsOnPage.current.every((item) =>
+    item.ready || item.loading || item.failed || item.missing));
+
+// Each ready item looks like its card: its colour, its theme, and its label (its title, or Query <number>).
+const itemsLookLikeTheirCards = () => readyItems().every(({item, position}) =>
+    item.itemColor === item.cardColor
+    && (workspaceTheme.current === null || item.itemTheme === workspaceTheme.current)
+    && (item.treeLabel === null || item.treeLabel === (item.title.trim() || 'Query ' + (position + 1))));
+export const itemLooksLikeItsCard = catchesUp(itemsLookLikeTheirCards, workspaceBound);
+
+// Each reference chip without a problem has the colour of the card it refers to, and that card is there.
+const referencesMatchTheirItems = () => readyItems().every(({item}) => item.references.every((chip) => {
+    if (chip.problem) {
+        return true;
+    }
+    const card = itemsOnPage.current[chip.key - 1];
+    return Boolean(card) && chip.color === rgb(card.cardColor);
+}));
+export const referencesFollowTheirItems = catchesUp(referencesMatchTheirItems, workspaceBound);
+
+// Each ready item checks against the WORKSPACE's database ('' for none).
+export const databaseWarningsFollowDb = catchesUp(() => chosenDatabase.current === null || readyItems().every(
+    ({item}) => item.database === null || item.database === chosenDatabase.current), workspaceBound);
+
+// Each ready item's visualisation catches up with its query box: the same text, spaces aside.
+export const visualisationFollowsQuery = catchesUp(() => readyItems().every(({item}) =>
+    item.visualisation === null || item.query === null
+    || item.visualisation === item.query.replace(/\s+/g, '')), workspaceBound);
+
+// No late message overwrites a newer view: once right, the cards' look and the chips stay right for a second, as long
+// as what they should show stays the same. A new page in an item (page) counts as a change: after a second load the
+// rest can be as before the first, while the new page is ready but its itemState message hasn't arrived yet (the
+// WORKSPACE sends it at the load event). itemLooksLikeItsCard and referencesFollowTheirItems still need it to arrive.
+const whatTheCardsShow = () => JSON.stringify({
+    theme: workspaceTheme.current,
+    database: chosenDatabase.current,
+    items: itemsOnPage.current.map((item) => [item.id, item.page, item.ready, item.cardColor, item.title, item.query]),
+});
+export const itemLookStaysRight = staysRight(itemsLookLikeTheirCards, whatTheCardsShow);
+export const referencesStayRight = staysRight(referencesMatchTheirItems, whatTheCardsShow);
+
+
+// --- Actions ---
+
+// Typing goes to whatever has the focus, also a field inside an item. Bombadil's default typing only types when a
+// field of the top page has it, not an iframe. Pieces of a search query: terms, operators, brackets, quotes and
+// field tags. Only straight quotes: curly quotes make the EDITOR show an alert.
+const focusInItem = extract((state) => state.document.activeElement?.tagName === 'IFRAME');
+
+const typeInItem = actions(() => (focusInItem.current
+    ? weighted([
+        [4, {TypeText: {text: {Regexp: '([a-z]{1,8}|AND|OR|NOT|\\(|\\)|"|\\[tiab\\]|\\[mh\\]|\\*| ){1,4}'}}}],
+        [1, {PressKey: {code: 13}}], // Enter: confirms a scope edit
+        [1, {PressKey: {code: 27}}], // Escape
+        [1, {PressKey: {code: 8}}], // Backspace
+    ]).generate()
+    : []));
+
+// Clicks on the parts of the items' visualisations, which start scope edits. Bombadil's default clicks only reach
+// links, buttons and fields.
+const visualisationPoints = extract((state) => {
+    const points = new ClickablePoints(new Viewport(state.window));
+    const found = [];
+    for (const frame of state.document.querySelectorAll('#item-list iframe')) {
+        const target = (frame as HTMLIFrameElement).contentDocument?.getElementById('medsyntax-target1');
+        if (!target) {
+            continue;
+        }
+        const frameWindow = (frame as HTMLIFrameElement).contentWindow as Window;
+        for (const element of queryAll(target, '*')) {
+            if (element.closest('.dynamic-input') || !isVisible(frameWindow, element)) {
+                continue;
+            }
+            const point = points.get(element);
+            if (point) {
+                found.push({fingerprint: getFingerprint(element), point});
+            }
+        }
+    }
+    return found;
+});
+
+const clickVisualisation = actions(() => visualisationPoints.current.map(({fingerprint, point}) => ({
+    Click: {fingerprint, point},
+})));
+
+// Chooses a database (or none) in the WORKSPACE's database choice, as a user would: Bombadil's default actions don't
+// change a <select>. Its position in the list: 0 is No database.
+const chooseDatabase = registerCustomAction('chooseDatabase', async (document: Document, window: Window, position: number) => {
+    const choice = document.getElementById('database-choice') as HTMLSelectElement | null;
+    if (!choice || choice.options.length === 0) {
+        return;
+    }
+    choice.selectedIndex = position % choice.options.length;
+    choice.dispatchEvent(new Event('change', {bubbles: true}));
+});
+// As many positions as the list has, so every database is chosen. An extractor, because the list is the page's.
+const databaseCount = extract((state) => (state.document.getElementById('database-choice') as HTMLSelectElement | null)
+    ?.options.length ?? 0);
+const changeDatabase = actions(() => (onWorkspace.current
+    ? Array.from({length: databaseCount.current}, (_, position) => chooseDatabase(position)) : []));
+
+export const workspaceActions = weighted([
+    [3, defaultActions],
+    [3, typeInItem],
+    [2, clickVisualisation],
+    [1, changeDatabase],
+]);

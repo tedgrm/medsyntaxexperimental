@@ -1,11 +1,12 @@
 // @ts-check
 import {test, expect, type Page} from './base-test';
 import {
-    captureAlerts, enterItemQuery, enterItemTitle, itemBox, itemFrame, itemQuery, linkQueries, linkTitles,
-    normalise, openItemBox, openWorkspace, titleField, waitForItems, workspaceItem, workspaceItems,
+    answerUnfinishedEdit, captureAlerts, enterItemQuery, enterItemTitle, itemBox, itemFrame, itemQuery, linkQueries, linkTitles,
+    normalise, openItemBox, openWorkspace, titleField, waitForItems, workspaceItem, workspaceItems, withModule,
 } from './helpers';
 
-// References between items (#1 AND #3) in the WORKSPACE: REF in product-development/workspace-ux.md.
+// References between items (#1 AND #3) in the WORKSPACE: REF in product-development/WORKSPACE-UX.md.
+// M7 (a swap with repeats), larger circles and more problems are in unit/cases/references.json.
 
 const base = [
     {title: 'A', query: 'aa'}, {title: 'B', query: 'bb'}, {title: 'C', query: '#1 OR #2'}, {title: 'D', query: '#3 AND #1'},
@@ -27,7 +28,7 @@ const titles = (page: Page) => workspaceItems(page).locator('.item-title')
 
 /** Click a card's button at once, without waiting for anything. n is a position, from 0. */
 const clickNow = (page: Page, n: number, name: string) => page.evaluate(([position, part]) =>
-    (document.querySelectorAll('#myList li.item')[position as number].querySelector(`[data-part="${part}"]`) as HTMLElement).click(),
+    (document.querySelectorAll('#item-list li.item')[position as number].querySelector(`[data-part="${part}"]`) as HTMLElement).click(),
 [n, name] as const);
 
 async function fakeClipboard(page: Page) {
@@ -46,7 +47,7 @@ async function fakeClipboard(page: Page) {
 /** What Copy full query copies of item n; the text of Copy query for an item without references; '' if it can't. */
 async function fullQuery(page: Page, n: number): Promise<string> {
     return page.evaluate(async (position) => {
-        const item = document.querySelectorAll('#myList li.item')[position];
+        const item = document.querySelectorAll('#item-list li.item')[position];
         const full = item.querySelector('[data-part="copy-full"]') as HTMLButtonElement;
         const copy = full.hidden ? item.querySelector('[data-part="copy"]') as HTMLButtonElement : full;
         (window as any).copied = [];
@@ -224,14 +225,6 @@ test.describe('References: copying', () => {
         await expect(copyFull).toHaveAttribute('data-tip', 'Copy full query', {timeout: 4000});
     });
 
-    test('brackets around a whole query are not doubled', async ({page}) => {
-        await openWorkspace(page, [
-            {title: 'A', query: '(aa OR bb)'}, {title: 'B', query: '(aa) OR (bb)'}, {title: 'C', query: '("(x)" OR cc)'},
-            {title: 'D', query: '#1 AND #2 AND #3'},
-        ]);
-        expect(tidy(await fullQuery(page, 3))).toBe('(aa OR bb) AND ((aa) OR (bb)) AND ("(x)" OR cc)');
-    });
-
     test('collapsed, just typed, while loading, and on a narrow screen', async ({page}) => {
         await openWorkspace(page, base);
         await button(page, 'Collapse query 3').click();
@@ -326,13 +319,6 @@ test.describe('References: moving items', () => {
             ? [0, 1, 9, 10].map((target) => '#' + (order.indexOf(target) + 1)).join(' OR ') : 'q' + item));
     });
 
-    test('M7. a swap of two numbers in one query, with repeats', async ({page}) => {
-        await openWorkspace(page, [...base.slice(0, 2), {title: 'C', query: '#1 OR #2 OR #1 OR (#2 AND #1)'}]);
-        await button(page, 'Move up query 2').click();
-        await expectQueriesAndReload(page, ['bb', 'aa', '#2 OR #1 OR #2 OR (#1 AND #2)'],
-            [null, null, '(aa) OR (bb) OR (aa) OR ((bb) AND (aa))']);
-    });
-
     for (const [name, start, queries] of [
         ['an item that is referred to', 0, ['bb', '#4 OR #1', '#2 AND #4', 'aa', 'ee', 'ff']],
         ['an item with references', 2, ['aa', 'bb', '#6 AND #1', 'ee', 'ff', '#1 OR #2']],
@@ -350,7 +336,7 @@ test.describe('References: moving items', () => {
     test('M8. move fast, all in one go, up and down', async ({page}) => {
         await openWorkspace(page, base);
         await page.evaluate(() => {
-            const click = (n: number, part: string) => (document.querySelectorAll('#myList li.item')[n]
+            const click = (n: number, part: string) => (document.querySelectorAll('#item-list li.item')[n]
                 .querySelector(`[data-part="${part}"]`) as HTMLElement).click();
             click(0, 'down'); // b a C D
             click(1, 'down'); // b C a D
@@ -484,7 +470,7 @@ test.describe('References: moving items', () => {
                     removed = null;
                 }
                 // The items at once; the link can wait in Safari, which allows 100 changes in 10 seconds.
-                const stored = await page.evaluate(() => (window as any).eval('items.map(itemQuery)'));
+                const stored = await withModule(page, 'workspace/workspace.js', '({items, itemQuery}) => items.map(itemQuery)');
                 expect(stored.map(tidy), `items after step ${step}`).toEqual(list.map(render));
                 if (random(3) === 0) {
                     await waitForItems(page, list.length);
@@ -633,25 +619,24 @@ test.describe('References: an open scope edit (R2)', () => {
     const cursor = (page: Page, n: number) => dynamicInput(page, n)
         .evaluate((input: HTMLTextAreaElement) => [input.selectionStart, input.selectionEnd]);
 
-    for (const [key, query] of [['Enter', '#2 OR #1 OR x'], ['Escape', '#2 OR #1']]) {
-        test(`S1/S3. of the whole query: it stays open with the new numbers, then ${key}`, async ({page}) => {
+    // A button first settles an open scope edit (unfinished-edit.js): Accept as Enter, Discard as Escape. The
+    // change of items then renumbers the result.
+    for (const [choice, query] of [['Accept edit', '#2 OR #1 OR x'], ['Discard edit', '#2 OR #1']] as const) {
+        test(`S1/S3. of the whole query, then ${choice} and the move`, async ({page}) => {
             await openWorkspace(page, base);
             await edit(page, 2);
             await page.keyboard.press('End');
             await page.keyboard.type(' OR x');
             await clickNow(page, 0, 'down');
-            await expect(dynamicInput(page, 2)).toHaveValue('#2 OR #1 OR x');
-            expect(await cursor(page, 2)).toEqual([13, 13]);
-            await dynamicInput(page, 2).focus();
-            await page.keyboard.press(key);
+            await answerUnfinishedEdit(page, choice, 'Query C has an unfinished edit.');
             await expect(dynamicInput(page, 2)).toHaveCount(0);
             await waitForItems(page, 4);
             await expectQueriesAndReload(page, ['bb', 'aa', query, '#3 AND #2']);
         });
     }
 
-    for (const [key, first] of [['Enter', '#2 OR #1'], ['Escape', 'cc OR #1']]) {
-        test(`S2/S3. of a part, with references around it and a new one in it, then ${key}`, async ({page}) => {
+    for (const [choice, first] of [['Accept edit', '#2 OR #1'], ['Discard edit', 'cc OR #1']] as const) {
+        test(`S2/S3. of a part, with references around it and a new one in it, then ${choice} and the move`, async ({page}) => {
             await openWorkspace(page, [...base.slice(0, 2), {title: 'C', query: '(cc OR #2) AND #1 AND #2'}]);
             await page.keyboard.press('3');
             await expect(itemFrame(page, 2).locator('[role=treeitem][aria-level="1"]')).toBeFocused();
@@ -661,68 +646,71 @@ test.describe('References: an open scope edit (R2)', () => {
             await page.keyboard.press('Enter');
             await dynamicInput(page, 2).fill('(#1 OR #2)');
             await clickNow(page, 1, 'up');
-            await expect(dynamicInput(page, 2)).toHaveValue('(#2 OR #1)');
-            await dynamicInput(page, 2).focus();
-            await page.keyboard.press(key);
+            await answerUnfinishedEdit(page, choice);
             await waitForItems(page, 3);
             await expectQueriesAndReload(page, ['bb', 'aa', `(${first}) AND #2 AND #1`]);
         });
     }
 
-    test('S4. with an unfinished reference and bracket it stays open, and Enter still alerts', async ({page}) => {
+    test('S4. with an unfinished reference and bracket, Accept alerts and nothing moves', async ({page}) => {
         const alerts = captureAlerts(page);
         await openWorkspace(page, base);
         await edit(page, 2);
         await dynamicInput(page, 2).fill('(#1 OR # OR #2');
         await clickNow(page, 0, 'down');
-        await expect(dynamicInput(page, 2)).toHaveValue('(#2 OR # OR #1');
-        await dynamicInput(page, 2).focus();
-        await page.keyboard.press('Enter');
+        await answerUnfinishedEdit(page, 'Accept edit');
         await expect.poll(() => alerts.length).toBe(1);
-        await expect(dynamicInput(page, 2)).toHaveValue('(#2 OR # OR #1');
-        await page.keyboard.press('Escape');
+        await expect(dynamicInput(page, 2)).toBeFocused();
+        await expect(dynamicInput(page, 2)).toHaveValue('(#1 OR # OR #2');
+        expect((await linkQueries(page)).map(tidy)).toEqual(base.map(({query}) => query));
+        await clickNow(page, 0, 'down');
+        await answerUnfinishedEdit(page, 'Discard edit');
         await waitForItems(page, 4);
         await expectQueries(page, ['bb', 'aa', '#2 OR #1', '#3 AND #2']);
     });
 
-    test('S5. remove the referenced item while the edit is open, and Undo', async ({page}) => {
+    test('S5. remove the referenced item after the edit is settled, and Undo', async ({page}) => {
         await openWorkspace(page, base);
         await edit(page, 2);
         await clickNow(page, 1, 'remove');
-        await expect(dynamicInput(page, 1)).toHaveValue('#1 OR #2?');
+        await answerUnfinishedEdit(page, 'Accept edit');
+        await expect(dynamicInput(page, 1)).toHaveCount(0);
+        await expectQueries(page, ['aa', '#1 OR #2?', '#2 AND #1']);
         await page.evaluate(() => document.getElementById('undo-button')!.click());
-        await expect(dynamicInput(page, 2)).toHaveValue('#1 OR #2');
-        await dynamicInput(page, 2).focus();
-        await page.keyboard.press('Enter');
         await waitForItems(page, 4);
         await expectQueriesAndReload(page, base.map(({query}) => query), ['aa', 'bb', fullC, fullD]);
     });
 
-    test('S6. edits open in two items', async ({page}) => {
+    test('S6. edits open in two items are asked about in turn; Keep editing stops', async ({page}) => {
         await openWorkspace(page, base);
+        // A user can open only one at a time (workspace-one-scope-edit.spec.ts); the WORKSPACE still asks about
+        // every open edit. So the second one skips that check.
         for (const n of [2, 3]) {
-            await itemFrame(page, n).locator('html').evaluate(() => {
-                (window as any).eval('startKeyboardScopeEdit([], wholeQueryScope().nodes)');
-            });
+            await withModule(itemFrame(page, n), 'editor/editor.js', `({scopeEditor, setScopeEditGuard}) => {
+                setScopeEditGuard(() => true);
+                scopeEditor.start($('#search-string').contents());
+            }`);
             await expect(dynamicInput(page, n)).toBeVisible();
         }
         await clickNow(page, 0, 'down');
-        await expect(dynamicInput(page, 2)).toHaveValue('#2 OR #1');
-        await expect(dynamicInput(page, 3)).toHaveValue('#3 AND #2');
-        for (const n of [2, 3]) {
-            await dynamicInput(page, n).focus();
-            await page.keyboard.press('Enter');
-            await expect(dynamicInput(page, n)).toHaveCount(0);
-        }
+        await answerUnfinishedEdit(page, 'Accept edit', 'Query C has an unfinished edit.');
+        await answerUnfinishedEdit(page, 'Keep editing', 'Query D has an unfinished edit.');
+        await expect(dynamicInput(page, 2)).toHaveCount(0);
+        await expect(dynamicInput(page, 3)).toBeFocused();
+        expect((await linkQueries(page)).map(tidy)).toEqual(base.map(({query}) => query));
+        await clickNow(page, 0, 'down');
+        await answerUnfinishedEdit(page, 'Accept edit', 'Query D has an unfinished edit.');
+        await expect(dynamicInput(page, 3)).toHaveCount(0);
         await waitForItems(page, 4);
         await expectQueriesAndReload(page, ['bb', 'aa', '#2 OR #1', '#3 AND #2'], [null, null, fullC, fullD]);
     });
 
-    test('S7. moving the item itself closes its edit, with the new numbers', async ({page}) => {
+    test('S7. moving the item itself, after Discard, with the new numbers', async ({page}) => {
         await openWorkspace(page, base);
         await edit(page, 2);
         await page.keyboard.type('zzz');
         await clickNow(page, 2, 'up');
+        await answerUnfinishedEdit(page, 'Discard edit');
         await waitForItems(page, 4);
         await expect(dynamicInput(page, 1)).toHaveCount(0);
         await expectQueriesAndReload(page, ['aa', '#1 OR #3', 'bb', '#2 AND #1']);
@@ -763,7 +751,11 @@ test.describe('References: typing in the query box (R1, R3)', () => {
         await openWorkspace(page, [...list, {title: 'R', query: '#9 OR abc OR #9 OR def'}]);
         await openItemBox(page, 9);
         await itemBox(page, 9).evaluate((box: HTMLTextAreaElement) => box.setSelectionRange(6, 9)); // abc
-        await page.evaluate(() => (window as any).eval('const added = createItem(""); changeItems([added, ...items], () => placeItem(added, 0)); refreshList()'));
+        await withModule(page, 'workspace/workspace.js', `({items, createItem, changeItems, placeItem, refreshList}) => {
+            const added = createItem('');
+            changeItems([added, ...items], () => placeItem(added, 0));
+            refreshList();
+        }`);
         await expect(itemBox(page, 10)).toHaveValue('#10 OR abc OR #10 OR def');
         await expect(itemBox(page, 10)).toBeFocused();
         expect(await itemBox(page, 10).evaluate((box: HTMLTextAreaElement) =>
@@ -797,19 +789,20 @@ test.describe('References: typing in the query box (R1, R3)', () => {
 
     test('T4. messages on their way during several moves in one go', async ({page}) => {
         await openWorkspace(page, base);
-        await itemFrame(page, 2).locator('#query-input1').evaluate((box: HTMLTextAreaElement) => {
+        await withModule(itemFrame(page, 2), 'editor/editor.js', `({syntaxCheck}) => {
             // Its messages arrive after all the moves.
+            const box = document.getElementById('query-input1');
+            const click = (n, part) => window.parent.document.querySelectorAll('#item-list li.item')[n]
+                .querySelector('[data-part="' + part + '"]').click();
             box.value += ' OR xx';
-            (window as any).eval("syntaxCheck('query-input1', 'medsyntax-target1')");
-            const click = (n: number, part: string) => (window.parent.document.querySelectorAll('#myList li.item')[n]
-                .querySelector(`[data-part="${part}"]`) as HTMLElement).click();
+            syntaxCheck('query-input1', 'medsyntax-target1');
             click(0, 'down');
             box.value += ' OR yy';
-            (window as any).eval("syntaxCheck('query-input1', 'medsyntax-target1')");
+            syntaxCheck('query-input1', 'medsyntax-target1');
             click(0, 'down');
             click(0, 'down');
             click(3, 'up');
-        });
+        }`);
         await waitForItems(page, 4);
         // a b C D -> b a C D -> a b C D -> b a C D -> b a D C
         await expectQueriesAndReload(page, ['bb', 'aa', '#4 AND #2', '#2 OR #1 OR xx OR yy']);
@@ -911,18 +904,27 @@ test.describe('References: loading (R4, R6)', () => {
 });
 
 test.describe('References: an item that loads without one of its scripts', () => {
-    for (const script of ['lzstring.js', 'color-mode.js', 'editor.js', 'item.js', 'item-keyboard.js', 'references.js',
-        'item-references.js']) {
+    for (const script of ['lzstring.js', 'color-mode.js', 'clean-query.js', 'protocol.js', 'direct-calls.js', 'clipboard.js',
+        'warnings-view.js', 'scope-editor.js', 'link-state.js', 'editor.js', 'item.js', 'item-keyboard.js', 'references.js', 'item-references.js']) {
         test(`${script}: it loads again, with the numbers of a move in between`, async ({page}) => {
             await openWorkspace(page, base);
+            // From here on, items load their scripts from another folder name (the same files). Otherwise WebKit can
+            // take a preloaded module from its memory cache, as the other items use it too: no request to stop.
+            await page.route(/\/index\.html\?ws=/, async (route) => {
+                const response = await route.fetch();
+                const html = await response.text();
+                await route.fulfill({response, body: html.replaceAll('="scripts/', '="scripts-again/')});
+            });
+            await page.route('**/scripts-again/**', (route) => route.fulfill(
+                {path: 'site/scripts/' + new URL(route.request().url()).pathname.split('/scripts-again/')[1]}));
             let failures = 0;
             await page.route(new RegExp('/' + script.replace('.', '\\.') + '$'), async (route) => {
                 const frame = route.request().frame();
-                if (failures < 1 && frame !== page.mainFrame() && frame.url().includes('ws=2&')) {
+                if (failures < 1 && frame !== page.mainFrame() && new URL(frame.url()).searchParams.get('ws') === '2') {
                     failures++;
                     await route.abort();
                 } else {
-                    await route.continue();
+                    await route.fallback();
                 }
             });
             // Only item C (id 2) loads again.
@@ -930,7 +932,7 @@ test.describe('References: an item that loads without one of its scripts', () =>
             await expect.poll(() => failures).toBe(1);
             await page.waitForTimeout(500);
             await clickNow(page, 1, 'up');
-            await expect.poll(() => itemFrame(page, 2).locator('html').evaluate(() => (window as any).itemIsReady),
+            await expect.poll(() => itemFrame(page, 2).locator('html').evaluate(() => 'medsyntaxItemCalls' in window),
                 {timeout: 10000}).toBe(true);
             await waitForItems(page, 4);
             await expectQueries(page, ['bb', 'aa', '#2 OR #1', '#3 AND #2'], [null, null, fullC, fullD]);
@@ -951,29 +953,28 @@ test.describe('References: problems (R8)', () => {
         expect(await fullQuery(page, 1)).toBe('(aa)');
     });
 
-    for (const size of [2, 3]) {
-        test(`P1. a circle of ${size}, an item that refers to it, and breaking it`, async ({page}) => {
-            const circle = Array.from({length: size}, (_, n) => ({title: 'T' + n, query: `q${n} OR #${(n + 1) % size + 1}`}));
-            await openWorkspace(page, [...circle, {title: 'X', query: '#1'}]);
-            for (let n = 0; n < size; n++) {
-                await expect(problemChips(page, n)).toHaveCount(1);
-                await expect(warning(page, n)).toContainText('refers back to this query');
-                await expect(partOf(page, n, 'copy-full')).toBeDisabled();
-            }
-            await expect(warning(page, size)).toHaveText('#1: query 1 refers to itself.');
-            await button(page, 'Move down query 1').click(); // a circle stays one
-            await waitForItems(page, size + 1);
-            for (let n = 0; n < size; n++) {
-                await expect(warning(page, n)).toContainText('refers back to this query');
-            }
-            await enterItemQuery(page, 0, 'end');
-            for (let n = 0; n <= size; n++) {
-                await expect(problemChips(page, n)).toHaveCount(0);
-                await expect(warning(page, n)).toBeHidden();
-            }
-            expect(await fullQuery(page, size)).not.toBe('');
-        });
-    }
+    test('P1. a circle of 2, an item that refers to it, and breaking it', async ({page}) => {
+        const size = 2;
+        const circle = Array.from({length: size}, (_, n) => ({title: 'T' + n, query: `q${n} OR #${(n + 1) % size + 1}`}));
+        await openWorkspace(page, [...circle, {title: 'X', query: '#1'}]);
+        for (let n = 0; n < size; n++) {
+            await expect(problemChips(page, n)).toHaveCount(1);
+            await expect(warning(page, n)).toContainText('refers back to this query');
+            await expect(partOf(page, n, 'copy-full')).toBeDisabled();
+        }
+        await expect(warning(page, size)).toHaveText('#1: query 1 refers to itself.');
+        await button(page, 'Move down query 1').click(); // a circle stays one
+        await waitForItems(page, size + 1);
+        for (let n = 0; n < size; n++) {
+            await expect(warning(page, n)).toContainText('refers back to this query');
+        }
+        await enterItemQuery(page, 0, 'end');
+        for (let n = 0; n <= size; n++) {
+            await expect(problemChips(page, n)).toHaveCount(0);
+            await expect(warning(page, n)).toBeHidden();
+        }
+        expect(await fullQuery(page, size)).not.toBe('');
+    });
 
     test('P1. removing breaks a circle, and Undo makes it again', async ({page}) => {
         await openWorkspace(page, [{title: 'A', query: '#2'}, {title: 'B', query: '#1'}]);
@@ -990,11 +991,11 @@ test.describe('References: problems (R8)', () => {
         test.slow();
         await openWorkspace(page, [{title: 'T1', query: 'aa OR bb'},
             ...Array.from({length: 24}, (_, n) => ({title: 'T' + (n + 2), query: `#${n + 1} OR #${n + 1}`}))]);
-        const time = await page.evaluate(() => {
+        const time = await withModule(page, 'workspace/workspace.js', `({refreshReferences}) => {
             const start = performance.now();
-            (window as any).eval('refreshReferences()');
+            refreshReferences();
             return performance.now() - start;
-        });
+        }`);
         expect(time).toBeLessThan(500);
         const long = await page.evaluate(() => [...document.querySelectorAll('[data-part="copy-full"]')]
             .findIndex((b) => !(b as HTMLButtonElement).hidden && (b as HTMLButtonElement).disabled));
@@ -1004,21 +1005,16 @@ test.describe('References: problems (R8)', () => {
         await expect(partOf(page, long - 1, 'copy-full')).toBeEnabled();
     });
 
-    for (const [name, query, text] of [
-        ['empty', '', 'has no query'], ['unbalanced', '(aa', 'has unbalanced brackets or quotes'],
-        ['with a missing reference', 'aa OR #99', 'has a reference with a problem'],
-    ]) {
-        test(`P3. a query that is ${name}, two levels down, and fixing it`, async ({page}) => {
-            await openWorkspace(page, [{title: 'A', query}, {title: 'B', query: '#1 OR bb'}, {title: 'C', query: '#2 OR cc'}]);
-            await expect(warning(page, 1)).toHaveText(`#1: query 1 ${text}.`);
-            await expect(warning(page, 2)).toHaveText('#2: query 2 has a reference with a problem.');
-            await expect(itemFrame(page, 2).locator('.drawn-ref.has-problem')).toHaveCSS('outline-style', 'dashed');
-            await expect(partOf(page, 2, 'copy-full')).toBeDisabled();
-            await enterItemQuery(page, 0, 'fixed');
-            await expect(warning(page, 2)).toBeHidden();
-            expect(tidy(await fullQuery(page, 2))).toBe('((fixed) OR bb) OR cc');
-        });
-    }
+    test('P3. a query that is unbalanced, two levels down, and fixing it', async ({page}) => {
+        await openWorkspace(page, [{title: 'A', query: '(aa'}, {title: 'B', query: '#1 OR bb'}, {title: 'C', query: '#2 OR cc'}]);
+        await expect(warning(page, 1)).toHaveText('#1: query 1 has unbalanced brackets or quotes.');
+        await expect(warning(page, 2)).toHaveText('#2: query 2 has a reference with a problem.');
+        await expect(itemFrame(page, 2).locator('.drawn-ref.has-problem')).toHaveCSS('outline-style', 'dashed');
+        await expect(partOf(page, 2, 'copy-full')).toBeDisabled();
+        await enterItemQuery(page, 0, 'fixed');
+        await expect(warning(page, 2)).toBeHidden();
+        expect(tidy(await fullQuery(page, 2))).toBe('((fixed) OR bb) OR cc');
+    });
 
     test('a problem does not turn scope editing off', async ({page}) => {
         await openWorkspace(page, [{title: 'A', query: '#9 OR aa'}]);

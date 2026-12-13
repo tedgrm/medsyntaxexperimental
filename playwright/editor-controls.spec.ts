@@ -17,7 +17,7 @@ test.describe('EDITOR title', () => {
         await titleBox(page).press('End');
 
         await expect(page).toHaveTitle('MedSyntax: Heart search');
-        await expect(page).toHaveURL(/[?&]querytitle=(?!Q(&|$))/);
+        await expect(page).toHaveURL(/[#&]querytitle=(?!Q(&|$))/);
     });
 
     test('without a title the page title is "MedSyntax:"', async ({page}) => {
@@ -36,7 +36,7 @@ test.describe('EDITOR demo button', () => {
         await expect(target(page).locator('.term').first()).toBeVisible();
         await expect(page.locator('#demo-button')).toBeHidden();
         await expectWarnings(page, []);
-        await expect(page).toHaveURL(/[?&]query=./);
+        await expect(page).toHaveURL(/[#&]query=./);
     });
 });
 
@@ -54,7 +54,7 @@ test.describe('EDITOR clear button', () => {
         await expect(queryBox(page)).toHaveValue('');
         await expect(target(page)).toHaveText('');
         await expect(page.locator('#demo-button')).toBeVisible();
-        await expect(page).toHaveURL(/[?&]query=(&|$)/);
+        await expect(page).toHaveURL(/[#&]query=(&|$)/);
     });
 
     test('hides the syntax warnings of the cleared query', async ({page}) => {
@@ -80,7 +80,7 @@ test.describe('EDITOR clear button', () => {
         await queryBox(page).press('End');
 
         await expect(target(page).locator('.brackets')).toHaveCount(1);
-        await expect(page).toHaveURL(/[?&]query=[^&]/);
+        await expect(page).toHaveURL(/[#&]query=[^&]/);
         await expect(page.locator('#demo-button')).toBeHidden();
     });
 });
@@ -106,21 +106,21 @@ test.describe('EDITOR copy buttons', () => {
         await page.locator('#copy-query-button').click();
 
         expect(await copied(page)).toEqual(['heart AND lung']);
-        await expect(page.locator('#myQueryTooltip')).toHaveText('Copied: heart AND lung');
+        await expect(page.locator('#copy-query-tooltip')).toHaveText('Copied: heart AND lung');
 
         await titleBox(page).hover();
-        await expect(page.locator('#myQueryTooltip')).toHaveText('Copy query to clipboard');
+        await expect(page.locator('#copy-query-tooltip')).toHaveText('Copy query to clipboard');
     });
 
     test('"Copy link" copies the current link and confirms it in the tooltip', async ({page}) => {
         await page.locator('#copy-link-button').click();
 
         expect(await copied(page)).toEqual([page.url()]);
-        expect(page.url()).toMatch(/[?&]query=./);
-        await expect(page.locator('#myLinkTooltip')).toHaveText(`Copied: ${page.url()}`);
+        expect(page.url()).toMatch(/[#&]query=./);
+        await expect(page.locator('#copy-link-tooltip')).toHaveText(`Copied: ${page.url()}`);
 
         await titleBox(page).hover();
-        await expect(page.locator('#myLinkTooltip')).toHaveText('Copy link to clipboard');
+        await expect(page.locator('#copy-link-tooltip')).toHaveText('Copy link to clipboard');
     });
 });
 
@@ -130,7 +130,7 @@ test.describe('EDITOR menu', () => {
     });
 
     const menuButton = (page: Page) => page.getByRole('button', {name: 'menu'});
-    const dropdown = (page: Page) => page.locator('#myDropdown');
+    const dropdown = (page: Page) => page.locator('#menu-dropdown');
 
     test('the menu button opens and closes the menu', async ({page}) => {
         await expect(dropdown(page)).toBeHidden();
@@ -147,10 +147,10 @@ test.describe('EDITOR menu', () => {
         await expect(dropdown(page)).toBeHidden();
     });
 
-    test('lists the contact, issues, licence, framework and workspace links', async ({page}) => {
+    test('lists the contact, issues, licence, framework, workspace and PicoMedSyntax links', async ({page}) => {
         await menuButton(page).click();
         const links = dropdown(page).locator('a');
-        await expect(links).toHaveCount(5);
+        await expect(links).toHaveCount(6);
         await expect(links.nth(0)).toHaveAttribute('href', /^mailto:/);
         await expect(links.nth(1)).toHaveAttribute('href', /\/issues$/);
         await expect(links.nth(2)).toHaveAttribute('href', /\/LICENSE$/);
@@ -158,6 +158,9 @@ test.describe('EDITOR menu', () => {
         await expect(links.nth(3)).toHaveText('MedSyntax Framework');
         await expect(links.nth(4)).toHaveAttribute('href', 'https://tedoutlook.github.io/medsyntaxqa/workspace/');
         await expect(links.nth(4)).toHaveText('MedSyntaxMulti');
+        await expect(links.nth(5)).toHaveAttribute('href', 'https://tedgrm.github.io/picomedsyntax/');
+        await expect(links.nth(5)).toHaveAttribute('target', '_blank');
+        await expect(links.nth(5)).toHaveText('PicoMedSyntax');
     });
 
     test('shows the framework and MedSyntaxMulti links next to the menu', async ({page}) => {
@@ -190,7 +193,7 @@ test.describe('EDITOR colour mode', () => {
 
     async function chooseMode(page: Page, value: '1' | '2') {
         await page.getByRole('button', {name: 'menu'}).click();
-        await page.locator(`input[name=myRadios][value="${value}"]`).check();
+        await page.locator(`input[name=color-mode][value="${value}"]`).check();
     }
 
     test('greyscale turns the visualisation grey and keeps it grey after re-rendering', async ({page}) => {
@@ -218,22 +221,22 @@ test.describe('EDITOR colour mode', () => {
 test.describe('EDITOR help image', () => {
     test.beforeEach(async ({page}) => {
         await page.goto('/index.html');
-        await page.locator('#myImg').click();
+        await page.locator('#help-image').click();
     });
 
     test('clicking the example image opens it enlarged with a caption', async ({page}) => {
-        await expect(page.locator('#myModal')).toBeVisible();
-        await expect(page.locator('#img01')).toHaveAttribute('src', /medsyntax_demo_1\.gif$/);
-        await expect(page.locator('#caption')).toHaveText('Press the Enter key to confirm edits');
+        await expect(page.locator('#help-image-modal')).toBeVisible();
+        await expect(page.locator('#help-image-large')).toHaveAttribute('src', /medsyntax_demo_1\.gif$/);
+        await expect(page.locator('#help-image-caption')).toHaveText('Press the Enter key to confirm edits');
     });
 
     test('the close button closes it', async ({page}) => {
-        await page.locator('#myModal .close').click();
-        await expect(page.locator('#myModal')).toBeHidden();
+        await page.locator('#help-image-modal .close').click();
+        await expect(page.locator('#help-image-modal')).toBeHidden();
     });
 
     test('a click on the enlarged image closes it', async ({page}) => {
-        await page.locator('#img01').click();
-        await expect(page.locator('#myModal')).toBeHidden();
+        await page.locator('#help-image-large').click();
+        await expect(page.locator('#help-image-modal')).toBeHidden();
     });
 });

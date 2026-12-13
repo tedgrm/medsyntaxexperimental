@@ -3,6 +3,7 @@
 /.idea/*
 /.junie/memory/
 /node_modules/
+/.claude/settings.local.json
 
 # Playwright
 /test-results/
@@ -10,3 +11,6 @@
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
+
+# Bombadil fuzzing (tools/bombadil-fuzz.mjs)
+/bombadil-traces/

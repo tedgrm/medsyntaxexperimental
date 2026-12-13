@@ -1,18 +1,32 @@
-// The WORKSPACE: a list of items, each an EDITOR (../index.html?ws=<id>) in an iframe.
+// The WORKSPACE: a list of items, each an EDITOR (../index.html?ws=<id>) in an iframe. This file is the view: the
+// items' elements and iframes, their buttons, the keys and the messages. The list as data (order, references that
+// follow their item, Undo) is in item-list.js, the link in ../infra/url-state.js.
 //
 // An item's id stays the same while the page is open; its position is its place in `items`.
-// The link holds each item as <position, 9 digits>iframequery=<compressed EDITOR query string>.
+//
+// Importing it adds the page's listeners, but makes no items: main.js calls startWorkspace. Uses the globals of the
+// classic scripts in the head: currentTheme (color-mode.js), viewMode, viewModes and applyView (view-mode.js),
+// iframeResize (iframe-resizer).
 
-const padLength = 9;
-const itemKeyPattern = new RegExp('^[0-9]{' + padLength + '}iframequery');
+import {MedsyntaxDatabases} from '../databases.js';
+import {MedsyntaxDirectCalls} from '../infra/direct-calls.js';
+import {MedsyntaxProtocol} from '../infra/protocol.js';
+import {MedsyntaxTimingMarks} from '../infra/timing-marks.js';
+import {MedsyntaxUrlState} from '../infra/url-state.js';
+import {renumberText, resolveQueries} from '../references.js';
+import {MedsyntaxItemList} from './item-list.js';
+import {failLoading, finishLoading, startLoading} from './item-loading.js';
+import {unfinishedEditIsOpen} from './unfinished-edit.js';
+import {wipNoticeIsOpen} from './wip-notice.js';
 
-// 1-4: the textarea borders of https://tedgrm.github.io/picomedsyntax/; then blue, cyan, orange, brown,
-// slate and dark green. They repeat after the last one.
-const itemColors = ['#E12A39', '#FFB407', '#89CA26', '#7527A1', '#1F6FD1', '#17B8C9', '#F2760C', '#7A4A2B',
-    '#5B6B7B', '#14613B'];
+// 9 item colours; they repeat after the last one, so the digit keys 1-9 each pick a different colour.
+// 1-4: the textarea borders of https://tedgrm.github.io/picomedsyntax/; then blue, orange, dark green, cyan and
+// brown: after blue, light and dark take turns and similar hues are not neighbours (not blue-cyan or orange-brown).
+const itemColors = ['#E12A39', '#FFB407', '#89CA26', '#7527A1', '#1F6FD1', '#F2760C', '#14613B', '#17B8C9',
+    '#7A4A2B'];
 
 // true while a title, query box or scope edit has the focus
-let editMode = false;
+export let editMode = false;
 
 const titlePlaceholder = 'Please input a title for your query here...';
 
@@ -40,38 +54,35 @@ const multilineExample = [
     ['Full search, nested', '(#1 OR #2) AND (#4 AND (#5 OR (#6 AND #2)))'],
 ];
 
-let items = [];
+export const items = [];
 let nextItemId = 0;
-let removedItem = null; // the last removed item, while Undo is available
+const undo = MedsyntaxItemList.createUndo(); // the last removal, while Undo is available
 
 // --- The query string of an item
 
-function decompress(value) {
-    return (value && LZString.decompressFromEncodedURIComponent(value)) || '';
-}
-
 function storedTitle(item) {
-    return decompress(new URLSearchParams(item.queryString).get('querytitle'));
+    return MedsyntaxItemList.storedTitle(item.queryString);
 }
 
 function itemTitle(item) {
-    return storedTitle(item).trim();
+    return MedsyntaxItemList.title(item.queryString);
 }
 
-function itemQuery(item) {
-    return decompress(new URLSearchParams(item.queryString).get('query')).trim();
+export function itemQuery(item) {
+    return MedsyntaxItemList.query(item.queryString);
 }
 
 // No title and no query.
 function isClear(item) {
-    return itemTitle(item) === '' && itemQuery(item) === '';
+    return MedsyntaxItemList.isClear(item.queryString);
 }
 
 // The newest state, including a change whose message has not arrived yet.
 function currentQueryString(item) {
-    const itemWindow = item.frame.contentWindow;
-    if (itemWindow && typeof itemWindow.itemQueryString === 'string') {
-        setQueryString(item, itemWindow.itemQueryString);
+    const calls = MedsyntaxDirectCalls.ofItem(item.frame.contentWindow);
+    const queryString = calls && calls.queryString();
+    if (typeof queryString === 'string') {
+        setQueryString(item, queryString);
     }
     return item.queryString;
 }
@@ -81,79 +92,57 @@ function setQueryString(item, queryString) {
     item.queryString = queryString;
     const title = part(item, 'title').value;
     if (storedTitle(item) !== title) {
-        const params = new URLSearchParams(queryString);
-        params.set('querytitle', LZString.compressToEncodedURIComponent(title));
-        item.queryString = params.toString();
+        item.queryString = MedsyntaxUrlState.withParam(queryString, 'querytitle', title);
     }
 }
 
 // --- References to other items (#3) in queries: ../references.js
 
-function renumberedQueryString(queryString, mapping) {
-    const params = new URLSearchParams(queryString);
-    const query = decompress(params.get('query'));
-    const renumbered = renumberText(query, mapping).text;
-    if (renumbered === query) {
-        return queryString;
-    }
-    params.set('query', LZString.compressToEncodedURIComponent(renumbered));
-    return params.toString();
+// How the chosen database writes a reference: '#' (#3), '' (Ovid: 3) or 'S' (EBSCO: S3).
+function referencePrefix() {
+    return MedsyntaxDatabases.referencePrefix(chosenDatabaseId());
 }
 
-function renumberItem(item, mapping, willReload) {
-    const itemWindow = item.frame.contentWindow;
-    if (!willReload && itemWindow && itemWindow.itemIsReady) {
+// from, to: the database before and after (ids or null), when the choice changes.
+function renumberedQueryString(queryString, mapping, from = chosenDatabaseId(), to = from) {
+    return MedsyntaxItemList.renumberedQueryString(queryString, mapping, MedsyntaxDatabases.referencePrefix(from),
+        MedsyntaxDatabases.referencePrefix(to));
+}
+
+function renumberItem(item, mapping, willReload, from = chosenDatabaseId(), to = from) {
+    const calls = MedsyntaxDirectCalls.ofItem(item.frame.contentWindow);
+    if (!willReload && calls) {
         // Also for a query without these references: an open scope edit can have them.
-        itemWindow.renumberItemReferences(mapping);
+        calls.renumberItemReferences(mapping, from, to);
         currentQueryString(item);
         return;
     }
-    const queryString = renumberedQueryString(item.queryString, mapping);
+    const queryString = renumberedQueryString(item.queryString, mapping, from, to);
     if (queryString === item.queryString) {
         return;
     }
     item.queryString = queryString;
-    const place = item.frame.parentNode;
-    if (willReload || !item.frame.isConnected) {
-        setFrameSource(item);
-    } else {
-        // It is loading the old numbers. Out of the page and back: what the old one still sends is ignored.
-        item.frame.remove();
-        setFrameSource(item);
-        place.append(item.frame);
-    }
+    // If it is loading the old numbers, it loads again (out of the page and back): what the old one still sends is
+    // ignored.
+    setFrameSource(item);
 }
 
 // Every change to the order or number of items goes through this: references follow their item. The numbers change
 // first, so that an iframe that loads because of the change has the new ones.
 //  - newItems: the items after the change; change() makes it
-//  - more: changes to the mapping; moved: the item whose iframe loads again; except: one that has the right numbers
-function changeItems(newItems, change, {more = {}, moved = null, except = null} = {}) {
+//  - options: see changeItems in item-list.js (more, moved: the item whose iframe loads again, except)
+export function changeItems(newItems, change, options) {
     items.forEach(currentQueryString);
-    const mapping = {};
-    items.forEach((item, position) => {
-        const newPosition = newItems.indexOf(item);
-        if (newPosition !== position) {
-            mapping[position + 1] = newPosition === -1 ? (position + 1) + '?' : String(newPosition + 1);
-        }
-    });
-    Object.assign(mapping, more);
-    if (Object.keys(mapping).length) {
-        newItems.filter((item) => item !== except).forEach((item) => renumberItem(item, mapping, item === moved));
-    }
+    MedsyntaxItemList.changeItems(items, newItems, renumberItem, options);
     change();
 }
 
-function withItemAt(list, position, item) {
-    return [...list.slice(0, position), item, ...list.slice(position)];
-}
-
 function resolvedItems() {
-    return resolveQueries(items.map(itemQuery));
+    return resolveQueries(items.map(itemQuery), referencePrefix());
 }
 
 // Tells each item about its references, and shows what can be copied.
-function refreshReferences() {
+export function refreshReferences() {
     const resolved = resolvedItems();
     items.forEach((item, position) => {
         const {references, full, problem: ownProblem} = resolved[position];
@@ -177,6 +166,7 @@ function refreshReferences() {
         const sent = JSON.stringify(message);
         if (item.loaded && item.sentReferences !== sent) {
             item.sentReferences = sent;
+            MedsyntaxTimingMarks.start(item.frame.contentWindow, 'references');
             sendToItem(item, 'references', message);
         }
     });
@@ -184,35 +174,11 @@ function refreshReferences() {
 
 // --- The link
 
-function pad(num, size) {
-    return num.toString().padStart(size, '0');
-}
-
-let linkRetry = null;
+const writeLinkState = MedsyntaxUrlState.createLinkWriter(window);
 
 function writeLink() {
-    const queryParams = new URLSearchParams(window.location.search);
-    [...queryParams.keys()].filter((key) => key.includes('iframequery')).forEach((key) => queryParams.delete(key));
-    items.forEach((item, position) => {
-        queryParams.set(pad(position, padLength) + 'iframequery',
-            LZString.compressToEncodedURIComponent(item.queryString));
-    });
-    queryParams.sort();
-    clearTimeout(linkRetry);
-    try {
-        history.replaceState(null, null, '?' + queryParams.toString());
-    } catch (error) {
-        // Safari allows 100 changes in 10 seconds.
-        linkRetry = setTimeout(writeLink, 1000);
-    }
-}
-
-// The query strings in the link, in order.
-function queryStringsFromLink() {
-    return [...new URLSearchParams(window.location.search).entries()]
-        .filter(([key]) => itemKeyPattern.test(key))
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([, value]) => decompress(value).replace(/^&/, ''));
+    writeLinkState({queryStrings: items.map((item) => item.queryString), database: chosenDatabaseId(),
+        view: viewMode});
 }
 
 // --- Building items
@@ -228,7 +194,7 @@ function setIcon(button, icon) {
     button.querySelector('.icon').dataset.icon = icon;
 }
 
-function createItem(queryString) {
+export function createItem(queryString) {
     const id = nextItemId++;
     const element = document.createElement('li');
     element.className = 'item';
@@ -257,7 +223,14 @@ function createItem(queryString) {
                     </span>
                 </div>
             </div>
-            <div class="item-editor" id="item_editor_${id}"></div>
+            <div class="item-editor" id="item_editor_${id}">
+                <div class="item-loading" hidden>
+                    <span class="item-loading-busy" hidden><span class="spinner" aria-hidden="true"></span>Loading…</span>
+                    <span class="item-loading-failed" role="alert" hidden>This query didn't load.
+                        <button class="btn" data-part="reload">Reload page</button></span>
+                    <div class="item-loading-query" aria-hidden="true" hidden></div>
+                </div>
+            </div>
         </div>`;
 
     const frame = document.createElement('iframe');
@@ -271,7 +244,18 @@ function createItem(queryString) {
     frame.addEventListener('load', () => {
         item.loaded = true;
         item.sentReferences = null;
-        setTimeout(() => repairItem(item), repairTime);
+        // An item has finished its start-up before its load event (editor/main.js). If not, it loads again, and
+        // what waits for it (focusOnLoad, clearOnLoad) keeps waiting.
+        if (repairItem(item)) {
+            return;
+        }
+        showMissingItem(item);
+        // Its page is gone, or it still has no EDITOR that works after the retries.
+        if (item.element.classList.contains('is-missing') || !MedsyntaxDirectCalls.ofItem(frame.contentWindow)) {
+            failLoading(item);
+            return;
+        }
+        finishLoading(item);
         frame.contentWindow.addEventListener('wheel', stopCentering, {passive: true});
         sendItemState(item);
         sendToItem(item, 'setTitle', part(item, 'title').value);
@@ -289,14 +273,50 @@ function createItem(queryString) {
     return item;
 }
 
-// During quick changes, WebKit can stop loading an item's scripts. Then it loads again, at most three times.
-const repairTime = 1500;
+// During quick changes, WebKit can stop loading an item's scripts. Then it loads again at once, at most three times,
+// with what was typed in it while it loaded. Returns whether it does.
+const maxRepairs = 3;
 
 function repairItem(item) {
-    if (items.includes(item) && item.loaded && !item.frame.contentWindow.itemIsReady && item.repairs < 3) {
-        item.repairs++;
-        setFrameSource(item);
+    const itemWindow = item.frame.contentWindow;
+    if (!items.includes(item) || !item.loaded || !itemWindow || MedsyntaxDirectCalls.ofItem(itemWindow)
+        || item.repairs >= maxRepairs) {
+        return false;
     }
+    item.repairs++;
+    keepTypedQuery(item, itemWindow);
+    setFrameSource(item);
+    writeLink();
+    return true;
+}
+
+// A published WORKSPACE loads its items from the EDITOR of its own version (deploy/version-site.js). In a tab that has
+// been open for many deploys that page can be gone: then the item shows nothing, and a notice asks to reload the
+// WORKSPACE. Its query stays in the list and in the link.
+function showMissingItem(item) {
+    const itemDocument = item.frame.contentDocument;
+    item.element.classList.toggle('is-missing', Boolean(itemDocument) && !itemDocument.getElementById('query-input1'));
+    document.getElementById('reload-notice').hidden =
+        !items.some((candidate) => candidate.element.classList.contains('is-missing'));
+}
+
+// A button, so open scope edits are settled first (unfinished-edit.js).
+document.getElementById('reload-workspace').addEventListener('click', reloadWorkspace);
+
+// With the newest state of every item in the link. Also the button of a card that didn't load (item-loading.js).
+function reloadWorkspace() {
+    items.forEach(currentQueryString);
+    writeLink();
+    window.location.reload();
+}
+
+// An item that isn't ready has no state we can read, but its query box is there and takes text.
+function keepTypedQuery(item, itemWindow) {
+    const box = itemWindow.document.getElementById('query-input1');
+    if (!box || box.value.trim() === '') {
+        return;
+    }
+    item.queryString = MedsyntaxUrlState.withParam(item.queryString, 'query', box.value);
 }
 
 function setUpTitle(item) {
@@ -324,9 +344,23 @@ function setUpTitle(item) {
     });
 }
 
+// The item's state is after the # of its address (hosts/workspace-host.js): the server gets only ?ws=<id>, so no
+// length of query or title gives a 414 or 431. A new address that differs from the old one only after the # loads
+// nothing in an iframe, so one in the page is taken out and put back, which always loads it (iframe-resizer stays).
 function setFrameSource(item) {
     item.loaded = false;
-    item.frame.setAttribute('src', '../index.html?ws=' + item.id + '&' + item.queryString);
+    // Not in the page (a new item, or one being moved): it loads when it is put in.
+    const frame = item.frame;
+    const place = frame.isConnected ? frame.parentNode : null;
+    const next = frame.nextSibling;
+    if (place) {
+        frame.remove();
+    }
+    frame.setAttribute('src', '../index.html?ws=' + item.id + '#' + item.queryString);
+    if (place) {
+        startLoading(item);
+        place.insertBefore(frame, next);
+    }
 }
 
 function part(item, name) {
@@ -338,10 +372,11 @@ function itemOf(element) {
 }
 
 // Put an item in the list at this position. This (re)loads its iframe, and no other.
-function placeItem(item, position) {
+export function placeItem(item, position) {
+    startLoading(item);
     const next = items[position];
     items.splice(position, 0, item);
-    document.getElementById('myList').insertBefore(item.element, next ? next.element : null);
+    document.getElementById('item-list').insertBefore(item.element, next ? next.element : null);
     if (!item.frame.iFrameResizer) {
         iframeResize({license: 'GPLv3', log: false, onResized: () => fitItem(item)}, item.frame);
     }
@@ -373,7 +408,7 @@ function itemColor(position) {
     return itemColors[position % itemColors.length];
 }
 
-function refreshList() {
+export function refreshList() {
     items.forEach((item, position) => {
         const number = position + 1;
         const color = itemColor(position);
@@ -399,7 +434,7 @@ function refreshList() {
 }
 
 // The item's title, or its number if it has none
-function itemName(item) {
+export function itemName(item) {
     return itemTitle(item) || String(items.indexOf(item) + 1);
 }
 
@@ -439,7 +474,7 @@ function setCollapsed(item, collapsed) {
 
 // iframe-resizer can miss a change, such as while this page is hidden, and then keeps a wrong height. So the
 // item reports changes too, and its real height decides.
-function fitItem(item) {
+export function fitItem(item) {
     const body = item.frame.contentDocument && item.frame.contentDocument.body;
     const height = body ? body.getBoundingClientRect().height : 0;
     if (height > 0) { // 0 while collapsed
@@ -481,18 +516,22 @@ function announce(text) {
     document.getElementById('workspace-status').textContent = text;
 }
 
-// --- Messages to the items
+// --- Messages to the items (the messages and their payloads: ../infra/protocol.js)
 
 function sendToItem(item, type, payload) {
     if (item.loaded) {
-        item.frame.contentWindow.postMessage({status: 'success', type, payload}, window.location.origin);
+        MedsyntaxProtocol.post(item.frame.contentWindow, window.location.origin, type, payload);
     }
 }
 
 function sendItemState(item) {
     const position = items.indexOf(item);
+    if (item.loaded) {
+        // Timed in the item's own timeline (../infra/timing-marks.js); the item ends it when it has applied it.
+        MedsyntaxTimingMarks.start(item.frame.contentWindow, 'itemState');
+    }
     sendToItem(item, 'itemState', {
-        color: itemColor(position), number: position + 1, theme: currentTheme(),
+        color: itemColor(position), number: position + 1, theme: currentTheme(), database: chosenDatabaseId(),
     });
 }
 
@@ -548,7 +587,7 @@ document.addEventListener('keydown', (event) => {
 // there is such an item. The focus goes to another iframe in between, so the number is kept here.
 
 const numberPause = 1000;
-let typedNumber = '';
+export let typedNumber = '';
 let typedNumberTimer = null;
 
 function clearTypedNumber() {
@@ -592,7 +631,7 @@ numberKeysSwitch.addEventListener('change', () => {
 document.addEventListener('keydown', (event) => {
     if (!/^[0-9]$/.test(event.key) || event.ctrlKey || event.altKey || event.metaKey || event.repeat
         || event.isComposing || event.target.matches('textarea, input:not([type=radio], [type=checkbox])')
-        || !numberKeysEverywhere() || wipNoticeIsOpen()) { // not behind the work-in-progress warning
+        || !numberKeysEverywhere() || wipNoticeIsOpen() || unfinishedEditIsOpen()) { // not behind a dialog
         return;
     }
     event.preventDefault();
@@ -602,14 +641,14 @@ document.addEventListener('keydown', (event) => {
 // --- Actions
 
 function clearUndo() {
-    removedItem = null;
+    undo.clear();
     document.getElementById('undo-toast').hidden = true;
 }
 
 function addItem(position, queryString, message) {
     clearUndo();
     const item = createItem(queryString);
-    changeItems(withItemAt(items, position, item), () => placeItem(item, position));
+    changeItems(MedsyntaxItemList.withItemAt(items, position, item), () => placeItem(item, position));
     refreshList();
     focusPart(item, 'title');
     announce(message + ' ' + (position + 1));
@@ -625,8 +664,9 @@ function showExample(example) {
     [...items].forEach(takeItem);
     example.forEach(([title, query], position) => {
         placeItem(createItem(new URLSearchParams({
-            querytitle: LZString.compressToEncodedURIComponent(title),
-            query: LZString.compressToEncodedURIComponent(query),
+            querytitle: MedsyntaxUrlState.compress(title),
+            // its references (#1) in the form of the chosen database
+            query: MedsyntaxUrlState.compress(renumberText(query, {}, [], '#', referencePrefix()).text),
         }).toString()), position);
     });
     refreshList();
@@ -641,7 +681,7 @@ function duplicateItem(item) {
 
 // An item with a title or a query is only removed after a confirmation.
 function confirmRemoval(item) {
-    const query = decompress(new URLSearchParams(currentQueryString(item)).get('query')).trim();
+    const query = MedsyntaxItemList.query(currentQueryString(item));
     const title = itemTitle(item);
     if (title === '' && query === '') {
         return true;
@@ -652,15 +692,12 @@ function confirmRemoval(item) {
 function removeItem(item) {
     const position = items.indexOf(item);
     // Older missing references can't come back any more: Undo is for this removal only.
-    const olderMissing = {'*?': '?'};
-    removedItem = {queryString: renumberedQueryString(currentQueryString(item), olderMissing), position,
-        replacement: null};
+    const olderMissing = MedsyntaxItemList.removalMapping;
     // The list is never empty: one clear item takes the place of the only item.
-    if (items.length === 1) {
-        removedItem.replacement = createItem();
-    }
-    const {replacement} = removedItem;
-    changeItems(replacement ? [replacement] : items.filter((other) => other !== item), () => {
+    const replacement = items.length === 1 ? createItem() : null;
+    undo.remember({queryString: renumberedQueryString(currentQueryString(item), olderMissing), position,
+        replacement});
+    changeItems(replacement ? [replacement] : MedsyntaxItemList.without(items, item), () => {
         takeItem(item);
         if (replacement) {
             placeItem(replacement, 0);
@@ -670,8 +707,8 @@ function removeItem(item) {
     document.getElementById('undo-toast-text').textContent = 'Query ' + (position + 1) + ' removed';
     document.getElementById('undo-toast').hidden = false;
     announce('Query ' + (position + 1) + ' removed. Undo is available.');
-    if (removedItem.replacement) {
-        focusPart(removedItem.replacement, 'title');
+    if (replacement) {
+        focusPart(replacement, 'title');
     } else {
         // Not the neighbour's Remove button: a second Enter would remove that item too.
         focusPart(items[Math.min(position, items.length - 1)], 'collapse');
@@ -679,20 +716,20 @@ function removeItem(item) {
 }
 
 function undoRemove() {
-    const {queryString, position, replacement} = removedItem;
+    const {queryString, position, replacement} = undo.pending();
     clearUndo();
     const item = createItem(queryString);
     if (replacement) {
         currentQueryString(replacement);
     }
     const replaced = replacement && isClear(replacement);
-    const others = replaced ? items.filter((other) => other !== replacement) : items;
-    changeItems(withItemAt(others, position, item), () => {
+    const others = replaced ? MedsyntaxItemList.without(items, replacement) : items;
+    changeItems(MedsyntaxItemList.withItemAt(others, position, item), () => {
         if (replaced) {
             takeItem(replacement);
         }
         placeItem(item, position);
-    }, {more: {[(position + 1) + '?']: String(position + 1)}, except: item});
+    }, {more: MedsyntaxItemList.restoreMapping(position), except: item});
     refreshList();
     focusPart(item, 'collapse');
     announce('Query ' + (position + 1) + ' restored');
@@ -734,7 +771,7 @@ async function copyQuery(item) {
     const queryBox = item.loaded && item.frame.contentDocument.getElementById('query-input1');
     try {
         await navigator.clipboard.writeText(queryBox ? queryBox.value
-            : decompress(new URLSearchParams(item.queryString).get('query')));
+            : MedsyntaxUrlState.param(item.queryString, 'query'));
         showCopyResult(item, 'copy', 'Copied');
     } catch (error) {
         showCopyResult(item, 'copy', 'Not copied');
@@ -757,8 +794,7 @@ async function copyFullQuery(item) {
 
 function moveItem(item, direction) {
     clearUndo();
-    const position = items.indexOf(item) + (direction === 'up' ? -1 : 1);
-    const newItems = withItemAt(items.filter((other) => other !== item), position, item);
+    const {list: newItems, position} = MedsyntaxItemList.moved(items, item, direction);
     changeItems(newItems, () => {
         takeItem(item);
         // The iframe loads again in its new place.
@@ -771,13 +807,16 @@ function moveItem(item, direction) {
     announce('Moved to position ' + (position + 1));
 }
 
-document.getElementById('myList').addEventListener('click', (event) => {
+document.getElementById('item-list').addEventListener('click', (event) => {
     const button = event.target.closest('button');
     if (!button) {
         return;
     }
     const item = itemOf(button);
     switch (button.dataset.part) {
+        case 'reload':
+            reloadWorkspace();
+            break;
         case 'edit':
             editQuery(item);
             break;
@@ -834,7 +873,7 @@ function hideQueryBoxes() {
     boxesToHide.clear();
 }
 
-function setPointerDown(isDown) {
+export function setPointerDown(isDown) {
     pointerIsDown = isDown;
     if (isDown) {
         stopCentering();
@@ -849,7 +888,76 @@ document.addEventListener('pointerup', () => setPointerDown(false), true);
 document.addEventListener('pointercancel', () => setPointerDown(false), true);
 window.addEventListener('focus', () => setTimeout(hideQueryBoxes, 50));
 
-// --- Messages from the items
+// --- The database choice (../databases.js): one for the whole workspace, as db=<id> in the link. The items check
+// their queries against it (itemState). No db in the link, an empty or an unknown one: no database, and writeLink
+// leaves db out, so links from before the choice open as they always did.
+
+const databaseChoice = document.getElementById('database-choice');
+const databaseChoiceSub = document.getElementById('database-choice-sub');
+const noDatabaseSub = databaseChoiceSub.textContent;
+
+// The id of the chosen database, or null for none.
+function chosenDatabaseId() {
+    const database = MedsyntaxDatabases.byId(databaseChoice.value);
+    return database ? database.id : null;
+}
+
+function showDatabaseSub() {
+    const database = MedsyntaxDatabases.byId(databaseChoice.value);
+    databaseChoiceSub.textContent = database ? database.sub : noDatabaseSub;
+    databaseChoiceSub.hidden = databaseChoiceSub.textContent === '';
+}
+
+MedsyntaxDatabases.databases.forEach((database) => databaseChoice.add(new Option(database.label, database.id)));
+databaseChoice.value = MedsyntaxDatabases.byId(MedsyntaxUrlState.readLink(window.location.search,
+    window.location.hash).database)?.id || '';
+showDatabaseSub();
+// The database whose form the references in the queries have (#1, Ovid 1, EBSCO S1).
+let databaseOfReferences = chosenDatabaseId();
+databaseChoice.addEventListener('change', () => {
+    // Until each item's database warnings follow (editor/item-database.js; ../infra/timing-marks.js)
+    items.filter((item) => item.loaded)
+        .forEach((item) => MedsyntaxTimingMarks.start(item.frame.contentWindow, 'databaseWarnings'));
+    showDatabaseSub();
+    const from = databaseOfReferences;
+    const to = chosenDatabaseId();
+    databaseOfReferences = to;
+    if (MedsyntaxDatabases.referencePrefix(from) !== MedsyntaxDatabases.referencePrefix(to)) {
+        // The references in every query in the new form. Undo would bring back a query in the old one.
+        clearUndo();
+        items.forEach(currentQueryString);
+        items.forEach((item) => renumberItem(item, {}, false, from, to));
+        refreshReferences();
+    }
+    items.forEach(sendItemState);
+    writeLink();
+});
+
+// --- The view (view-mode.js): full, or minimal without the buttons that change the list. Minimal expands every
+// collapsed item for good, because it has no Expand button, and ends a pending Undo. No item reloads. A scope edit
+// that is open is settled first (unfinished-edit.js), as for any button.
+
+function setView(mode, radio) {
+    if (!viewModes.includes(mode) || mode === viewMode) {
+        return;
+    }
+    if (mode === 'minimal') {
+        clearUndo();
+        items.filter((item) => item.element.classList.contains('is-collapsed'))
+            .forEach((item) => setCollapsed(item, false));
+    }
+    viewMode = mode;
+    applyView();
+    writeLink();
+    radio.focus();
+    announce(mode === 'minimal' ? 'Minimal view: buttons that change the list are hidden' : 'Full view');
+}
+
+document.querySelectorAll('input[name="view-mode"]').forEach((radio) => {
+    radio.addEventListener('change', () => setView(radio.value, radio));
+});
+
+// --- Messages from the items (../infra/protocol.js)
 
 window.addEventListener('message', (event) => {
     // Only our own items, from our own origin.
@@ -858,7 +966,7 @@ window.addEventListener('message', (event) => {
         return;
     }
     const item = items.find((candidate) => candidate.frame.contentWindow === event.source);
-    if (!item || !event.data) {
+    if (!item || !MedsyntaxProtocol.isMessage(event, window, event.source, MedsyntaxProtocol.toWorkspace)) {
         return;
     }
 
@@ -867,9 +975,9 @@ window.addEventListener('message', (event) => {
             editMode = event.data.payload;
             break;
         case 'updateUrl': {
-            // payload: <id>%index%<EDITOR query string without ws>. The numbers in it can be old by now, so it
-            // is only a sign: what the item holds is always the newest.
-            const [id] = event.data.payload.split('%index%');
+            // The numbers in its query string can be old by now, so it is only a sign: what the item holds is
+            // always the newest.
+            const {id} = MedsyntaxProtocol.parseUpdateUrlPayload(event.data.payload);
             if (id === String(item.id)) {
                 currentQueryString(item);
                 refreshItem(item);
@@ -917,17 +1025,15 @@ window.addEventListener('message', (event) => {
 
 // --- Start: the items in the link without the clear ones, but never an empty list
 
-const linkedItems = queryStringsFromLink().map((queryString) => ({queryString}));
-const keptItems = linkedItems.filter((item) => !isClear(item));
-const linkMapping = {};
-linkedItems.forEach((item, position) => {
-    const newPosition = keptItems.indexOf(item);
-    linkMapping[position + 1] = newPosition === -1 ? (position + 1) + '?' : String(newPosition + 1);
-});
-keptItems.forEach((item, position) => {
-    placeItem(createItem(renumberedQueryString(item.queryString, linkMapping)), position);
-});
-if (items.length === 0) {
-    placeItem(createItem(), 0);
+export function startWorkspace() {
+    // The state is after the # (infra/url-state.js): opening a link that differs only there does not load the page
+    // again. Our own changes (replaceState) fire no hashchange, so this is another link.
+    window.addEventListener('hashchange', () => window.location.reload());
+    MedsyntaxItemList.keptOnLoad(
+        MedsyntaxUrlState.readLink(window.location.search, window.location.hash).queryStrings, referencePrefix())
+        .forEach((queryString, position) => placeItem(createItem(queryString), position));
+    if (items.length === 0) {
+        placeItem(createItem(), 0);
+    }
+    refreshList();
 }
-refreshList();

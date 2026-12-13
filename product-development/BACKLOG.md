@@ -1,0 +1,41 @@
+# Backlog
+
+What is still to do for MedSyntax (EDITOR) and MedSyntaxMulti (WORKSPACE). Tick an item off (or remove it) when it is done, and add the finished feature to [FEATURES.md](FEATURES.md).
+
+Items are grouped by priority: **Now**, **Next** and **Later**. The order within a group is the ranking, so to change a priority, move the line. Each item starts with a category:
+
+- `[references]`: known risks of the WORKSPACE's references between items, not covered by REF in [WORKSPACE-UX.md](WORKSPACE-UX.md)
+- `[feature]`: a new feature that has been decided on
+- `[performance]`, `[testing]`, `[code]`, `[docs]`, `[idea]`
+- `[architecture]`: the open points of the JavaScript's structure. The details are in [Open points](ARCHITECTURE-PLAN.md#open-points) of the architecture plan; when one is done, update both lists
+
+## Now
+- [ ] [feature] ASAP: import and export queries as a file. To decide: the format, JSON or CSV. Weigh how well Excel can open (and save) it: CSV opens in Excel directly but needs care with commas, quotes, line breaks and encoding (UTF-8 with BOM), JSON keeps the structure (titles, database, items) but Excel can't open it without Power Query. Also to decide: the EDITOR, the WORKSPACE or both
+- [ ] [references] `#` numbers that aren't seen as references (`#1[tiab]`, ranges as `#1-#3`) are not rewritten, so they silently point to the wrong line after a move
+- [ ] [performance] Diagnose excessively long tasks while a user runs the software and edits queries (EDITOR and WORKSPACE): find what blocks the page and why, e.g. with the browser's performance profiler and long queries or many items. `infra/timing-marks.js` and the timing tests (`playwright/timing.spec.ts`) already measure some waits
+
+## Next
+- [ ] [references] In existing links, and in a strategy pasted from elsewhere, `#1` means item 1, also if it meant another line. A strategy pasted below other items refers to the wrong ones
+- [ ] [references] The browser's own undo (Cmd/Ctrl+Z) in a query box or scope edit may not work well after a rewrite, and can bring old numbers back (not tested)
+- [ ] [references] Copy full query doesn't check the combined query against a database: length limits and field syntax can still make it invalid
+- [ ] [references] Apostrophes count as quotes (intended, see Syntax checks): `Crohn's` makes a referenced query "unbalanced", and text between two apostrophes is quoted, so a `#1` in it is no reference
+- [ ] [references] WebKit can stop loading an item's scripts during quick changes; the item now loads again at once (at most three times), but why WebKit stops the loads is not fixed
+- [ ] [testing] Run Playwright tests in GitHub Actions. Leave out the timing tests (`npm run pw-timing`) until they are calibrated on its runners: their budgets hold on the machine in `calibratedOn` (`playwright/timing-budgets.ts`) only
+- [ ] [architecture] Remove the copy of the structure rules of `core/rules/` in `references.js` (`hasUnbalancedSyntax`)
+- [ ] [docs] Change the issue link in the WORKSPACE's work-in-progress warning (now `tedoutlook/medsyntaxqa/issues`, temporary) to the final issue page, like the header's "Report an issue" link
+- [ ] [idea] Test the WORKSPACE with a real screen reader (VoiceOver, NVDA)
+- [ ] [testing] Bombadil: more properties for the EDITOR and the WORKSPACE (Back and Forward restoring the query; warnings that match the query beyond brackets and quotes)
+- [ ] [idea] A Medsyntax MCP server that visualises a query in real time while you edit it in an AI assistant, for instance Claude: the syntax visualisation and warnings show in the chat and follow each change. To decide: how it shows (e.g. an MCP Apps view; check which hosts render one and whether it can update while the query is still being written), where the server runs (local or hosted; the site itself is static), one-way or also scope edits in the view that go back to the chat, and reuse of `core/` and `ui/render-tree.js`
+
+## Later
+- [ ] [references] Once Undo is no longer possible, a missing reference (`#2?`) can only be retyped
+- [ ] [references] A chip's tooltip can't be reached with the keyboard, and only its number and colour link it to its card. Not tested with a real screen reader
+- [ ] [references] After over 100 changes in 10 seconds in Safari, or 200 in Chrome, the link lags behind until the browser allows a change again (`createLinkWriter` retries every second); a reload in that time gives an older, but consistent, list
+- [ ] [code] Remove or reduce commented-out `console.log` calls
+- [ ] [architecture] Split `editor/item-keyboard.js` into the keyboard tree, its marker and the scope edits of an item
+- [ ] [architecture] Split `workspace/workspace.js`, still the whole view of the WORKSPACE, into modules
+- [ ] [architecture] Replace the objects around the exports (`MedsyntaxParser`) with plain named exports, file by file
+- [ ] [idea] Database choice in the EDITOR opened directly
+- [ ] [idea] Database checks while a scope edit is open (now they follow when the edit is accepted)
+- [ ] [idea] The MedSyntax Framework's check for empty brackets, which was left out
+- [ ] [idea] Undo/redo for scope edits

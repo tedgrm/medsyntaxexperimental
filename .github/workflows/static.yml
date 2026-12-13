@@ -14,6 +14,8 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  # To find the earlier deploys
+  deployments: read
 
 # Allow only one concurrent deployment, skipping runs queued between the run in-progress and latest queued.
 # However, do NOT cancel in-progress runs as we want to allow these production deployments to complete.
@@ -31,13 +33,46 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # All commits: the files of earlier deploys are published too
+          fetch-depth: 0
+      # The commits of the last 10 deploys that succeeded, newest first. Not simply the last commits: a deploy can
+      # have many commits, and can have failed or been skipped.
+      - name: Find the earlier deploys
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          earlier=''
+          count=0
+          deployments=$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=github-pages&per_page=100" --jq '.[] | "\(.id) \(.sha)"') || deployments=''
+          while read -r id sha; do
+            if [ -z "$id" ] || [ "$sha" = "$GITHUB_SHA" ] || [[ "$earlier" == *"$sha"* ]]; then
+              continue
+            fi
+            # An older deploy is inactive now, but was a success before.
+            succeeded=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" --jq 'any(.[]; .state == "success")' < /dev/null) || continue
+            if [ "$succeeded" = true ]; then
+              earlier="$earlier $sha"
+              count=$((count + 1))
+              if [ "$count" -eq 10 ]; then
+                break
+              fi
+            fi
+          done <<< "$deployments"
+          if [ -z "$earlier" ]; then
+            echo "::warning::No earlier deploys found: pages that are still cached or open may miss their files"
+          fi
+          echo "EARLIER_COMMITS=$earlier" >> "$GITHUB_ENV"
+      - name: Build the folder to publish
+        # Without quotes: each commit is an argument
+        run: deploy/build.sh "$RUNNER_TEMP/published" "$GITHUB_SHA" $EARLIER_COMMITS
       - name: Setup Pages
         uses: actions/configure-pages@v6
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          # Only the site, not the whole repository
-          path: 'site'
+          # Only the versioned copy of site/ (deploy/), not the whole repository
+          path: ${{ runner.temp }}/published
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
