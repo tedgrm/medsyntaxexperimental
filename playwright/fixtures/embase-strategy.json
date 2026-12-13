@@ -1,0 +1,152 @@
+{
+  "source": {
+    "file": "embase string example.xlsx",
+    "sheet": "Multiline query + expl",
+    "cells": "A3:C30",
+    "database": "Embase.com",
+    "date": "2026-06-18",
+    "note": "The same search as embase-query.json, as 28 numbered lines; each later line refers to earlier ones (#1 OR #2 ...). The comments in column D are left out."
+  },
+  "lines": [
+    {
+      "number": "#1",
+      "query": "'aged'/de OR 'very elderly'/exp",
+      "results": 4846631
+    },
+    {
+      "number": "#2",
+      "query": "((aged OR old OR older OR senior OR elder* OR geriatric* OR retire* OR pension* OR 'over 65') NEXT/2 (people* OR person* OR subject* OR citizen* OR adult* OR population*)):ti,kw",
+      "results": 204203
+    },
+    {
+      "number": "#3",
+      "query": "senium*:ti,ab,kw OR elderly:ti,kw OR 'old age*':ti,ab,kw OR octogenarium*:ti,ab,kw OR '≥65 year*':ti,ab,kw OR '>65 year*':ti,ab,kw OR 'older age*':ti,ab,kw",
+      "results": 593364
+    },
+    {
+      "number": "#4",
+      "query": "older:ti OR senior*:ti OR geriatric*:ti OR 'over 65':ti OR elderly:ti,ab,kw",
+      "results": 735437
+    },
+    {
+      "number": "#5",
+      "query": "#1 OR #2 OR #3 OR #4",
+      "results": 5167748
+    },
+    {
+      "number": "#6",
+      "query": "(((respirat* OR airway* OR 'air way*' OR lung* OR trachea* OR bronchus OR bronchi* OR pleura* OR alveol* OR pulmonar* OR pneumo*) NEAR/3 (infect* OR virus* OR viral* OR bacteria*)):ti,kw) OR pneumonia:ti,kw",
+      "results": 197505
+    },
+    {
+      "number": "#7",
+      "query": "'respiratory tract infection'/exp/dm_ep",
+      "results": 53577
+    },
+    {
+      "number": "#8",
+      "query": "'respiratory tract infection'/exp/mj/dm_et",
+      "results": 30801
+    },
+    {
+      "number": "#9",
+      "query": "'respiratory tract infection'/exp/mj/dm_pc",
+      "results": 40517
+    },
+    {
+      "number": "#10",
+      "query": "'etiology'/exp/mj AND 'respiratory tract infection'/exp/mj",
+      "results": 2080
+    },
+    {
+      "number": "#11",
+      "query": "'prevention and control'/exp/mj AND 'respiratory tract infection'/exp/mj",
+      "results": 24476
+    },
+    {
+      "number": "#12",
+      "query": "#6 OR #7 OR #8 OR #9 OR #10 OR #11",
+      "results": 288065
+    },
+    {
+      "number": "#13",
+      "query": "#5 AND #12",
+      "results": 53781
+    },
+    {
+      "number": "#14",
+      "query": "'vulnerability'/exp OR 'vulnerable population'/exp OR 'frailty'/exp OR 'disease predisposition'/exp",
+      "results": 511666
+    },
+    {
+      "number": "#15",
+      "query": "predispos*:ti,ab,kw OR vulnerab*:ti,ab,kw OR frail*:ti",
+      "results": 611970
+    },
+    {
+      "number": "#16",
+      "query": "#14 OR #15",
+      "results": 958140
+    },
+    {
+      "number": "#17",
+      "query": "#13 AND #16",
+      "results": 2278
+    },
+    {
+      "number": "#18",
+      "query": "'geographic names'/exp NOT ('europe'/exp OR 'turkey (republic)'/exp OR 'cyprus'/exp OR 'canada'/exp OR 'united states'/exp)",
+      "results": 2684156
+    },
+    {
+      "number": "#19",
+      "query": "'citizen group'/exp NOT ('european'/exp OR 'north american'/exp)",
+      "results": 431007
+    },
+    {
+      "number": "#20",
+      "query": "#18 OR #19",
+      "results": 2990825
+    },
+    {
+      "number": "#21",
+      "query": "#17 NOT #20",
+      "results": 1931
+    },
+    {
+      "number": "#22",
+      "query": "#21 AND ('drug therapy'/lnk OR 'adverse drug reaction'/lnk OR 'drug analysis'/lnk OR 'drug combination'/lnk OR 'drug concentration'/lnk OR 'drug development'/lnk OR 'drug dose'/lnk OR 'drug interaction'/lnk OR 'drug resistance'/lnk OR 'drug toxicity'/lnk OR 'unexpected outcome of drug treatment'/lnk OR 'complication'/lnk)",
+      "results": 697
+    },
+    {
+      "number": "#23",
+      "query": "'lung cancer'/de OR 'lung cancer'/exp/mj OR 'cancer':ti,kw OR 'pandemic'/exp/mj OR 'genetic procedures'/exp/mj OR 'genetic susceptibility'/exp OR 'polymorphism*':ti,kw OR 'case report'/exp OR 'hospital infection'/exp",
+      "results": 7024843
+    },
+    {
+      "number": "#24",
+      "query": "#22 OR #23",
+      "results": 7025373
+    },
+    {
+      "number": "#25",
+      "query": "#21 NOT #24",
+      "results": 969
+    },
+    {
+      "number": "#26",
+      "query": "#25 NOT ('conference abstract'/it OR 'conference paper'/it OR 'conference review'/it OR 'preprint'/it OR 'clinical trial'/it)",
+      "results": 656
+    },
+    {
+      "number": "#27",
+      "query": "#26 AND ([dutch]/lim OR [english]/lim)",
+      "results": 619
+    },
+    {
+      "number": "#28",
+      "query": "#26 AND ([dutch]/lim OR [english]/lim) AND [2024-2026]/py",
+      "results": 191
+    }
+  ]
+}

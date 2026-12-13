@@ -11,6 +11,7 @@
     "prepare": "git config core.hooksPath .githooks",
     "start": "node server.js",
     "pw-test": "playwright test",
+    "pw-timing": "PW_TIMING=1 playwright test --reporter=list",
     "pw-test-ui": "playwright test --headed",
     "pw-test-gui": "playwright test --ui",
     "pw-codegen": "playwright codegen",

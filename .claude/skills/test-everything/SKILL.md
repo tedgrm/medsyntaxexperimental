@@ -1,10 +1,10 @@
 ---
 name: .test-everything
-description: Run every test - the unit tests, Bombadil fuzzing of the EDITOR and the WORKSPACE, and all Playwright tests in all browsers (Chromium, Firefox and Safari/WebKit).
+description: Run every test - the unit tests, Bombadil fuzzing of the EDITOR and the WORKSPACE, the timing tests, and all Playwright tests in all browsers (Chromium, Firefox and Safari/WebKit).
 disable-model-invocation: true
 ---
 
-Run every kind of test from the repo root, **one after another** (Bombadil and Playwright at once would compete for the CPU and give timing failures that aren't real). Together they take about 20 minutes. Run the long steps **in the background** and wait for each to finish before starting the next.
+Run every kind of test from the repo root, **one after another** (Bombadil and Playwright at once would compete for the CPU and give timing failures that aren't real). Together they take about 21 minutes. Run the long steps **in the background** and wait for each to finish before starting the next.
 
 Always run exactly these commands, also if the user typed something after the skill's name: no spec file, `-g`, `--project`, time limit or other options. If the user typed something, say that it was ignored. Don't change files in `site/`, `unit/`, `bombadil/`, `playwright/`, `playwright.config.js` or `server.js`, or switch branches, while it runs.
 
@@ -36,7 +36,15 @@ npm run bombadil-fuzz-workspace
 
 Each prints `PASSED` or `FAILED` at the end. Any violation, run that errored or worker that crashed fails it. It keeps only the traces of failing runs, in `bombadil-traces/`.
 
-## 3. Playwright, all browsers (about 8 minutes)
+## 3. Timing, all browsers (about a minute)
+
+```bash
+npm run pw-timing
+```
+
+The timing tests (`playwright/timing.spec.ts`), one at a time, against the budgets of `playwright/timing-budgets.ts`. Each test prints its durations. They are calibrated on one machine (`calibratedOn` in the budgets): on another one a failure can mean the machine, not the app.
+
+## 4. Playwright, all browsers (about 8 minutes)
 
 ```bash
 PLAYWRIGHT_HTML_OPEN=never npm run pw-test -- --reporter=list,html
@@ -52,6 +60,7 @@ Start with one line per step: passed or failed.
 
 - **Unit tests:** the counts (passed, failed), and each failure with its test name, file and the error in short.
 - **Bombadil fuzzing**, per page: passed or failed, the number of runs, each violated property with its runs, each run that errored or worker that crashed, and the `npx bombadil browser inspect <trace>` command of each kept trace. Fuzz traces don't replay or shrink, so don't try.
+- **Timing:** the counts (passed, failed), and each failure with its browser, wait, case and duration against its limit. Say when the machine differs from `calibratedOn`.
 - **Playwright:** the counts, in total and per browser: passed, failed, skipped. Each failure with its browser, test title, `file:line` and the error in short; say whether it fails in every browser or only in some. Tests marked `test.fail(true, 'Known bug: …')` are expected to fail and count as passed. If one passes unexpectedly, the bug may be fixed: say that its `test.fail` line can be removed.
 
 If a step is stopped, say how far it got, and that this is not a result.
