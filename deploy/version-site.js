@@ -18,6 +18,7 @@ const fs = require('fs');
 const path = require('path');
 
 const SITE = path.join(__dirname, '..', 'site');
+const REMOVER = path.join(__dirname, '..', 'tools', 'remove-sw.js');
 
 function fail(message) {
     console.error('version-site: ' + message);
@@ -73,6 +74,8 @@ function problems(output, version) {
 // there offline.
 function serviceWorkerProblems(output, version) {
     const text = fs.readFileSync(path.join(output, 'sw.js'), 'utf8');
+    // The way out (tools/remove-sw.js, copied over sw.js): it caches nothing, so it has no version and no list.
+    if (text === fs.readFileSync(REMOVER, 'utf8')) return [];
     const list = text.match(/const files = \[([^\]]*)\]/);
     if (!list || !text.includes(`const version = '${version}';`)) return ['sw.js has no version or no list of files'];
     return [...list[1].matchAll(/'([^']+)'/g)]
