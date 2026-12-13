@@ -93,6 +93,7 @@ See `product-development/FEATURES.md` for the feature list and `product-developm
   - `WORKSPACE-UX.md`: UX requirements for the WORKSPACE (visual style with dark mode, managing items, how they meet keyboard navigation). Built.
   - `WORKSPACE-MINIMAL-VIEW.md`: requirements for the WORKSPACE's minimal view (a Full · Minimal switch, `view=minimal` in the link). Built.
   - `WORKSPACE-HEADER-SECTION.md`: requirements for the WORKSPACE header's collapsible section "Links, colours & help". Built.
+  - `OFFLINE-CACHING.md`: requirements for working offline with a service worker. Not built.
   - `prototypes/`: throwaway prototypes, opened straight from disk. Not part of the site and not tested.
   - `external documents/`: source documents from outside the project. **Read-only.** See Conventions.
     - `Zoekstrategie Medsyntax Ted.docx`: a PubMed search strategy, the query used in `playwright/editor.spec.ts`.
