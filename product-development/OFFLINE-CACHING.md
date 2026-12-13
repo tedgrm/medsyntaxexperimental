@@ -22,7 +22,7 @@ An item of the WORKSPACE is an iframe that loads the EDITOR. Adding, duplicating
 - **A service worker, `site/sw.js`.** Avoiding iframe reloads instead would help with moving an item only.
 - **Everything is cached at the first visit**, the help GIF included (the site is about 1.1 MB).
 - **The list of files is written by hand** in `sw.js`, and a unit test fails when a file is missing from it. `deploy/version-site.js` renames its paths and stamps the version. The worker is active on a local server too, so it can be tested.
-- **Versioned files come from the cache.** Pages and unversioned files come from the network, and from the cache after an error or 3 seconds, so a hanging connection doesn't stall an item.
+- **Versioned files come from the cache.** Pages and unversioned files come from the network, and from the cache after an error (a server error too) or 3 seconds, so a hanging connection doesn't stall an item.
 - **The last 10 versions are kept**, as many as the deploy keeps online (about 10 MB at most): a tab that has been open for days asks for the files of its own version.
 - **jQuery from code.jquery.com is cached too.** Otherwise a hanging connection makes each item wait for three CDNs in turn.
 - **A new worker takes over at once**, also in open tabs and on the first visit, so a first visit is covered without a reload. Safe, because each version keeps its own files.

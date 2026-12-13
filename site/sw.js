@@ -4,7 +4,8 @@
 // - At install it caches every file in `files`, one cache per version. A file the pages load must be in that list:
 //   unit/service-worker.test.js checks it.
 // - A file with the version in its name never changes: from the cache first.
-// - Any other file of the site: from the network, and from the cache after an error or networkWait ms.
+// - Any other file of the site: from the network, and from the cache after an error (also a server error, 5xx) or
+//   networkWait ms.
 // - Nothing is added to a cache later, so each cache holds the files of one version only.
 // - The caches of the last cachedVersions versions stay, for tabs that are still open.
 //
@@ -119,9 +120,18 @@ self.addEventListener('fetch', (event) => {
 });
 
 async function cacheFiles() {
+    const existed = await caches.has(cacheName);
     const cache = await caches.open(cacheName);
-    // Past the browser's HTTP cache, which can still hold a file of the version before
-    await cache.addAll(files.map((file) => new Request(file, {cache: 'reload'})));
+    try {
+        // Past the browser's HTTP cache, which can still hold a file of the version before
+        await cache.addAll(files.map((file) => new Request(file, {cache: 'reload'})));
+    } catch (error) {
+        // An empty cache would count as one of the cachedVersions. One that was there belongs to the worker in use.
+        if (!existed) {
+            await caches.delete(cacheName);
+        }
+        throw error;
+    }
     // Without the CDN the pages still have their own copy of jQuery, so this may fail.
     try {
         await cache.add(new Request(jquery, {mode: 'cors', credentials: 'omit',
@@ -154,5 +164,9 @@ async function fromNetworkFirst(request) {
     const network = fetch(request);
     const wait = new Promise((resolve) => setTimeout(resolve, networkWait));
     const answer = await Promise.race([network.catch(() => undefined), wait]);
-    return answer || (await fromCache(request)) || network;
+    // A server error is no answer either, if we have the file.
+    if (answer && answer.status < 500) {
+        return answer;
+    }
+    return (await fromCache(request)) || answer || network;
 }
