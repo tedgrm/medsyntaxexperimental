@@ -32,7 +32,7 @@ lsof -ti tcp:8080 -sTCP:LISTEN | xargs kill
 
 Wait until the check no longer prints `200`, then start `npm start` in the background and wait until it prints `200` again. Stop this server (by its own task or process id) when all steps are done, as for a server you started yourself.
 
-New browsers can change the screenshots: report failures of `editor-layout.spec.ts` and `workspace-layout.spec.ts` as possible changes of the browser, and never run `--update-snapshots` unless the user asks. Bombadil's commands are experimental (`bombadil browser fuzz` most of all): when a Bombadil step fails because of the command itself (an unknown option, a changed output, or `tools/bombadil-fuzz.mjs` saying Bombadil ended without its summary), say that the CLI changed, apart from violations.
+New browsers can change the timing too: the budgets of `playwright/timing-budgets.ts` were calibrated with the browsers in its `calibratedOn`. Report failures of the timing step as possibly the new browsers, and say that the budgets need calibrating again (`TIMING_CALIBRATE=1 npm run pw-timing`, which only the user decides on). New browsers can change the screenshots: report failures of `editor-layout.spec.ts` and `workspace-layout.spec.ts` as possible changes of the browser, and never run `--update-snapshots` unless the user asks. Bombadil's commands are experimental (`bombadil browser fuzz` most of all): when a Bombadil step fails because of the command itself (an unknown option, a changed output, or `tools/bombadil-fuzz.mjs` saying Bombadil ended without its summary), say that the CLI changed, apart from violations.
 
 ## 4. Date
 

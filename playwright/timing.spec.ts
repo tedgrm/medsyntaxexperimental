@@ -5,40 +5,33 @@
 //
 // Not part of npm run pw-test: only npm run pw-timing runs it (PW_TIMING=1, its own projects in playwright.config.js),
 // headless, one test at a time, so other tests don't slow it down. TIMING_CALIBRATE=1 runs each scenario 5 times,
-// fails on no budget, and writes the durations to timing.json in each test's folder in test-results/.
+// fails on no budget, and writes every duration to test-results/timing-<browser>.json.
 // Bombadil's liveness properties (bombadil/liveness.ts) only catch what hangs; speed is tested here.
 import fs from 'node:fs';
+import path from 'node:path';
 import {type FrameLocator} from '@playwright/test';
 import {expect, test, type Page} from './base-test';
 import embaseQuery from './fixtures/embase-query.json';
 import embaseStrategy from './fixtures/embase-strategy.json';
-import {enterQuery, itemFrame, openHeaderSection, openWorkspace, queryBox, withModule} from './helpers';
+import {enterQuery, itemFrame, openHeaderSection, openWorkspace, queryBox, withModule, workspaceItems} from './helpers';
 import {budgets, type Case} from './timing-budgets';
 
 const calibrating = process.env.TIMING_CALIBRATE === '1';
 const rounds = calibrating ? 5 : 1;
 
-// --- The durations the pages recorded (timing-marks.js)
+// --- The durations the pages recorded (timing-marks.js), in the page's own module
 
 const marks = 'infra/timing-marks.js';
+const callMarks = (where: Page | FrameLocator, call: string) =>
+    withModule(where, marks, `({MedsyntaxTimingMarks}) => MedsyntaxTimingMarks.${call}`);
 
-function durationsIn(where: Page | FrameLocator, name: string): Promise<number[]> {
-    return withModule(where, marks, `({MedsyntaxTimingMarks}) => MedsyntaxTimingMarks.durations(window)
-        .filter((duration) => duration.name === ${JSON.stringify(name)}).map((duration) => duration.ms)`);
-}
-
-/** Forget the durations recorded so far, so only those of the next action count. Waits that began keep running. */
-function forgetDurations(where: Page | FrameLocator): Promise<void> {
-    return withModule(where, marks, `({MedsyntaxTimingMarks}) => performance.getEntriesByType('mark')
-        .filter((mark) => mark.name.startsWith(MedsyntaxTimingMarks.durationPrefix))
-        .forEach((mark) => performance.clearMarks(mark.name))`);
-}
-
-/** Whether a wait for name has begun in this window and not ended. */
-function waiting(where: Page | FrameLocator, name: string): Promise<boolean> {
-    return withModule(where, marks, `({MedsyntaxTimingMarks}) => performance.getEntriesByType('mark')
-        .some((mark) => mark.name.startsWith(MedsyntaxTimingMarks.startPrefix + ${JSON.stringify(name)} + ':'))`);
-}
+const durationsIn = async (where: Page | FrameLocator, name: string): Promise<number[]> =>
+    (await callMarks(where, 'durations(window)'))
+        .filter((duration: {name: string}) => duration.name === name).map((duration: {ms: number}) => duration.ms);
+/** Only the durations of what comes next count; waits that began keep running. */
+const forgetDurations = (where: Page | FrameLocator): Promise<void> => callMarks(where, 'forgetDurations(window)');
+const isWaiting = (where: Page | FrameLocator, name: string): Promise<boolean> =>
+    callMarks(where, `isWaiting(window, ${JSON.stringify(name)})`);
 
 // --- Scenarios: each sets up a page, does the action and returns the durations of name it caused
 
@@ -49,38 +42,38 @@ const editorQuery = {
     heavy: embaseQuery.query,
 };
 
-// Workspace items: three with a reference, or the 28 lines of the strategy, each referring to earlier ones.
-const workspaceItems = {
+// Workspace items: three, the last with references, or the 28 lines of the strategy, 13 of them referring to
+// earlier ones.
+const itemQueries = {
     normal: [{query: 'heart OR cardiac'}, {query: 'attack OR infarction'}, {query: '#1 AND #2'}],
     heavy: embaseStrategy.lines.map((line) => ({query: line.query})),
 };
-const itemCount = (kind: Case) => workspaceItems[kind].length;
-const frames = (page: Page, kind: Case) => workspaceItems[kind].map((_, n) => itemFrame(page, n));
+const itemCount = (kind: Case) => itemQueries[kind].length;
+const itemsWithReferences = (kind: Case) => itemQueries[kind].filter(({query}) => /#[0-9]/.test(query)).length;
 
-/** After an action of the WORKSPACE: wait until no item waits for name any more, and return their durations. */
-async function itemDurations(page: Page, kind: Case, name: string, everyItem: boolean): Promise<number[]> {
-    const all = async () => {
-        const per = await Promise.all(frames(page, kind).map(async (frame) =>
-            ({waiting: await waiting(frame, name), durations: await durationsIn(frame, name)})));
-        return {
-            waiting: per.some((item) => item.waiting),
-            received: per.filter((item) => item.durations.length > 0).length,
-            durations: per.flatMap((item) => item.durations),
-        };
+/**
+ * After an action of the WORKSPACE: wait until at least `receivers` items (all on the page, in their order now) have
+ * recorded a duration of name and none still waits for one, and return those durations.
+ */
+async function itemDurations(page: Page, name: string, receivers: number): Promise<number[]> {
+    const readItems = async () => {
+        const frames = Array.from({length: await workspaceItems(page).count()}, (_, n) => itemFrame(page, n));
+        return Promise.all(frames.map(async (frame) =>
+            ({waiting: await isWaiting(frame, name), durations: await durationsIn(frame, name)})));
     };
-    const enough = everyItem ? itemCount(kind) : 1;
     await expect.poll(async () => {
-        const now = await all();
-        return !now.waiting && now.received >= enough;
+        const items = await readItems();
+        return !items.some((item) => item.waiting)
+            && items.filter((item) => item.durations.length > 0).length >= receivers;
     }, {timeout: 30_000}).toBe(true);
-    return (await all()).durations;
+    return (await readItems()).flatMap((item) => item.durations);
 }
 
+/** Open the WORKSPACE with the items of kind, and wait until every item with references has its chips. */
 async function openItems(page: Page, kind: Case) {
-    await openWorkspace(page, workspaceItems[kind]);
-    // Every item has its references and look: from here on, only the action counts.
-    await itemDurations(page, kind, 'references', false).catch(() => []);
-    await Promise.all(frames(page, kind).map((frame) => forgetDurations(frame)));
+    await openWorkspace(page, itemQueries[kind]);
+    await itemDurations(page, 'references', itemsWithReferences(kind));
+    await Promise.all(Array.from({length: itemCount(kind)}, (_, n) => forgetDurations(itemFrame(page, n))));
 }
 
 const scenarios: Record<string, Scenario> = {
@@ -102,7 +95,7 @@ const scenarios: Record<string, Scenario> = {
         return durationsIn(page, 'link');
     },
     async itemReady(page, kind) {
-        await openWorkspace(page, workspaceItems[kind]);
+        await openWorkspace(page, itemQueries[kind]);
         await expect.poll(async () => (await durationsIn(page, 'itemReady')).length).toBe(itemCount(kind));
         return durationsIn(page, 'itemReady');
     },
@@ -112,20 +105,20 @@ const scenarios: Record<string, Scenario> = {
         await openHeaderSection(page);
         const colours = page.locator('#color-mode');
         await colours.selectOption(await colours.inputValue() === 'dark' ? 'light' : 'dark');
-        return itemDurations(page, kind, 'itemState', true);
+        return itemDurations(page, 'itemState', itemCount(kind));
     },
     async references(page, kind) {
         // A new item after the first renumbers every later item, so every item with references gets new chips
-        // (numbers and colours). The new item has none.
+        // (numbers and colours). The new item has none, and the others move one down.
         await openItems(page, kind);
         await page.getByRole('button', {name: '+ Add query after 1', exact: true}).click();
-        return itemDurations(page, kind, 'references', false);
+        return itemDurations(page, 'references', itemsWithReferences(kind));
     },
     async databaseWarnings(page, kind) {
         // Embase writes references as #1, like no database: only the warnings change.
         await openItems(page, kind);
         await page.locator('#database-choice').selectOption('embase');
-        return itemDurations(page, kind, 'databaseWarnings', true);
+        return itemDurations(page, 'databaseWarnings', itemCount(kind));
     },
 };
 
@@ -141,9 +134,11 @@ for (const [name, scenario] of Object.entries(scenarios)) {
             const {target, limit} = budgets[name];
             console.log(`${browserName} ${name} ${kind}: worst ${worst} ms (limit ${limit[kind]}, target ${target}); `
                 + perRound.map((durations) => durations.map(Math.round).join(' ')).join(' | '));
-            fs.writeFileSync(testInfo.outputPath('timing.json'), JSON.stringify({
-                browser: browserName, version: browser.version(), name, kind, worst, perRound,
-            }, null, 2));
+            // One file per browser (one test at a time, so no other writes it now)
+            const file = path.join(testInfo.project.outputDir, `timing-${browserName}.json`);
+            const recorded = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
+            recorded.push({browser: browserName, version: browser.version(), name, kind, worst, perRound});
+            fs.writeFileSync(file, JSON.stringify(recorded, null, 2));
             if (!calibrating) {
                 expect(worst, `${name} (${kind}) took ${worst} ms, over its limit of ${limit[kind]} ms`)
                     .toBeLessThanOrEqual(limit[kind]);

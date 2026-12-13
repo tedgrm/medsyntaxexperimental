@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {MedsyntaxTimingMarks} from '../site/scripts/infra/timing-marks.js';
 
-const {start, end, cancel, record, durations, startPrefix} = MedsyntaxTimingMarks;
+const {start, end, cancel, record, durations, isWaiting, forgetDurations, startPrefix} = MedsyntaxTimingMarks;
 
 // The time since the epoch, in ms, that the test sets
 const clock = {now: 0};
@@ -104,10 +104,35 @@ test('only the newest 200 durations are kept', () => {
     assert.equal(kept.at(-1).ms, 205);
 });
 
+test('isWaiting says whether a wait of that name, with any key, has begun and not ended', () => {
+    const win = fakeWindow();
+    assert.equal(isWaiting(win, 'itemReady'), false);
+    start(win, 'itemReady', '7');
+    assert.equal(isWaiting(win, 'itemReady'), true);
+    assert.equal(isWaiting(win, 'itemState'), false);
+    assert.equal(isWaiting(win, 'item'), false);
+    end(win, 'itemReady', '7');
+    assert.equal(isWaiting(win, 'itemReady'), false);
+});
+
+test('forgetDurations clears the durations, and a wait that began still ends and counts', () => {
+    const win = fakeWindow();
+    record(win, 'visualisation', '', 5);
+    clock.now = 1000;
+    start(win, 'link');
+    forgetDurations(win);
+    assert.deepEqual(durations(win), []);
+    clock.now = 1200;
+    assert.equal(end(win, 'link'), 200);
+    assert.deepEqual(durations(win), [{name: 'link', key: '', ms: 200}]);
+});
+
 test('a window without a performance timeline (gone, or a fake one) is no error', () => {
     const win = {};
     assert.doesNotThrow(() => start(win, 'link'));
     assert.equal(end(win, 'link'), null);
     assert.doesNotThrow(() => cancel(win, 'link'));
     assert.equal(record(win, 'visualisation', '', 5), 5);
+    assert.equal(isWaiting(win, 'link'), false);
+    assert.doesNotThrow(() => forgetDurations(win));
 });

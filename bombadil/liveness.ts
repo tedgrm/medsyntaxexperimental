@@ -5,8 +5,10 @@
 // its replays don't repeat timing. So a failure here means "stuck", not "slow". How fast the waits are is measured in
 // Playwright (playwright/timing.spec.ts), against budgets.
 //
-// Each bound is at least 5 times the worst duration of what it waits for, measured in Bombadil's calibration runs
-// (single runs, Bombadil 0.8.1, December 2026), except where its comment says why not.
+// Each bound is at least 5 times the worst duration of what it waits for, except where its comment says why not. The
+// durations were measured by the pages themselves (infra/timing-marks.js) in single Bombadil runs (Bombadil 0.8.1,
+// December 2026). Under fuzz, with 3 browsers at once, only item loads were measured (7 to 10 seconds, see
+// itemReadyBound); fuzz runs with these bounds passed, without a violation of them.
 
 import {always, eventually, extract, next} from '@antithesishq/bombadil';
 
@@ -23,10 +25,13 @@ export const workspaceBound = 5;
 // otherwise.
 export const itemReadyBound = 25;
 
-// From every state, condition holds within the bound (seconds), or a navigation comes first. The wait is counted from
-// the state after this one, and ends at a navigation: from the first state on the new page, a new wait starts. So the
-// seconds in which Bombadil records no state while a page loads (up to 12 under fuzz) don't count against the page,
-// and the bound stays small. A page that never loads leaves Bombadil without a state: that run errors.
+// From every state, condition holds within the bound (seconds), or a navigation comes first. The wait ends at a
+// navigation: from the first state on the new page, a new wait starts. So the seconds in which Bombadil records no
+// state while a page loads (up to 12 under fuzz) don't count against the page, and the bound stays small. A page
+// that never loads leaves Bombadil without a state: that run errors.
+// The bound is counted from the state after this one (next), not from this one: a state right after a navigation
+// must not end its own wait. That gives the page the time to Bombadil's next state on top of the bound, usually
+// under a second; a hang still fails, because the bound is far below a fuzz run's length.
 export function catchesUp(condition: () => boolean, seconds: number) {
     return always(() => condition()
         || next(eventually(() => condition() || lastActionNavigates.current).within(seconds, 'seconds')));

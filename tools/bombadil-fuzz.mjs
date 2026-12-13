@@ -108,8 +108,10 @@ function fuzzRound(round, seconds) {
 
     const {finished, violated, errored, panicked} = readSummary(readFileSync(log, 'utf8'));
     const failingRuns = new Set([...violated.flatMap(({runs}) => runs), ...errored.map(({run}) => run)]);
-    // A worker that crashed names no run, and output that can't be read names none: then every trace is kept.
-    const keepAll = finished === null || result.status === null || panicked.length > 0;
+    // A worker that crashed names no run, and output that can't be read names none: then every trace is kept. So
+    // also when Bombadil failed but its summary names no failing run (a summary in a form this script doesn't read).
+    const unexplained = result.status !== 0 && failingRuns.size === 0;
+    const keepAll = finished === null || result.status === null || panicked.length > 0 || unexplained;
     const passed = !keepAll && result.status === 0 && failingRuns.size === 0;
     if (!keepAll) {
         for (const file of readdirSync(folder)) {

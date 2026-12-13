@@ -18,7 +18,7 @@ Items are grouped by priority: **Now**, **Next** and **Later**. The order within
 - [ ] [references] Copy full query doesn't check the combined query against a database: length limits and field syntax can still make it invalid
 - [ ] [references] Apostrophes count as quotes (intended, see Syntax checks): `Crohn's` makes a referenced query "unbalanced", and text between two apostrophes is quoted, so a `#1` in it is no reference
 - [ ] [references] WebKit can stop loading an item's scripts during quick changes; the item now loads again at once (at most three times), but why WebKit stops the loads is not fixed
-- [ ] [testing] Run Playwright tests in GitHub Actions
+- [ ] [testing] Run Playwright tests in GitHub Actions. Leave out the timing tests (`npm run pw-timing`) until they are calibrated on its runners: their budgets hold on the machine in `calibratedOn` (`playwright/timing-budgets.ts`) only
 - [ ] [architecture] Remove the copy of the structure rules of `core/rules/` in `references.js` (`hasUnbalancedSyntax`)
 - [ ] [docs] Change the issue link in the WORKSPACE's work-in-progress warning (now `tedoutlook/medsyntaxqa/issues`, temporary) to the final issue page, like the header's "Report an issue" link
 - [ ] [idea] Test the WORKSPACE with a real screen reader (VoiceOver, NVDA)
