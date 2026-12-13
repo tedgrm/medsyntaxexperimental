@@ -15,17 +15,19 @@ export const calibratedOn = {
     browsers: 'Playwright 1.66.0: Chromium 160.0.8195.19, Firefox 162.0, WebKit 27.2',
 };
 
+// Targets set on 2026-12-13 at about 1.5 times the worst of the first calibration (all browsers, heavy case) where
+// the first ones were loose: itemReady 1876 ms, references 160, databaseWarnings 71, itemState 54.
 export const budgets: Record<string, Budget> = {
     // EDITOR: a check starts, until the query is rendered.
     visualisation: {target: 100, limit: {normal: 100, heavy: 100}},
     // Standalone EDITOR: the last keystroke, until the link is written (the app waits 200 ms for a pause).
     link: {target: 500, limit: {normal: 500, heavy: 500}},
     // WORKSPACE: a card starts to load its item, until the item is ready.
-    itemReady: {target: 6000, limit: {normal: 6000, heavy: 6000}},
+    itemReady: {target: 3000, limit: {normal: 3000, heavy: 3000}},
     // Item: the WORKSPACE sends itemState (here: a change of colours), until the item has applied it.
-    itemState: {target: 500, limit: {normal: 500, heavy: 500}},
+    itemState: {target: 200, limit: {normal: 200, heavy: 200}},
     // Item: the WORKSPACE sends references (here: an item moves), until the chips are drawn.
-    references: {target: 500, limit: {normal: 500, heavy: 500}},
+    references: {target: 200, limit: {normal: 200, heavy: 200}},
     // Item: the database changes in the WORKSPACE, until the database warnings follow.
-    databaseWarnings: {target: 500, limit: {normal: 500, heavy: 500}},
+    databaseWarnings: {target: 200, limit: {normal: 200, heavy: 200}},
 };
