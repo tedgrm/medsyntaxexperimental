@@ -2,7 +2,7 @@
 
 Medsyntax is a syntax assistant for (medical) search-engine queries, with a scope-driven editor. It is a plain static site (HTML + JS + jQuery), with no build step and no framework. It is deployed to GitHub Pages by `.github/workflows/static.yml`, which publishes only a versioned copy of the `site/` folder (`deploy/`; the Pages source must be GitHub Actions).
 
-See `product-development/FEATURES.md` for the feature list and the TODO list. Keep it up to date when you add or finish features.
+See `product-development/FEATURES.md` for the feature list and `product-development/backlog.md` for the TODO list and known risks. Keep both up to date when you add or finish features.
 
 ## Layout
 
@@ -84,7 +84,8 @@ See `product-development/FEATURES.md` for the feature list and the TODO list. Ke
 - `.claude/skills/`: skills (slash commands) that run the Playwright commands below, `/.commit-merge` (commit the feature branch, after all tests in all browsers when needed, then merge it into the local `main` with `--no-ff`; no push), `/.test-everything` (the unit tests, then both Bombadil specs, then all Playwright tests in all browsers, one after another, about 15 minutes, starting `npm start` for Bombadil if no server runs), `/.update-test-tools` (the weekly update: a new branch, `npm run update-test-tools`, then every step of `/.test-everything`; it writes `tools/test-tools-updated` only when all pass, and commits nothing), and `/.build-desktop` (runs `deploy/build.sh` for a commit, `HEAD` by default, into a new folder on the Desktop, to upload by hand; no build steps of its own). Only `/.pw-test-chromium` can be started by Claude itself; the others open windows, take long (`/.pw-test-all`, `/.test-everything`, `/.update-test-tools`), merge (`/.commit-merge`) or write outside the repo (`/.build-desktop`), so only the user starts them.
 - `OBSERVATIONS.md`: notes on working with agents and on testing (including how Bombadil's temporal properties work). Not part of the site's code.
 - `product-development/`: product development resources (research, roadmap, designs, feedback). Not part of the site's code. See its `README.md`.
-  - `FEATURES.md`: the feature list, the TODO list and known risks.
+  - `FEATURES.md`: the feature list.
+  - `backlog.md`: the TODO list and known risks.
   - `keyboard-navigation.md`: requirements for keyboard navigation in the WORKSPACE. Built.
   - `workspace-ux.md`: UX requirements for the WORKSPACE (visual style with dark mode, managing items, how they meet keyboard navigation). Built.
   - `workspace-minimal-view.md`: requirements for the WORKSPACE's minimal view (a Full · Minimal switch, `view=minimal` in the link). Built.
