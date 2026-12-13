@@ -35,4 +35,6 @@ Then report:
 - The folder, the commit (`git log -1 --oneline <commit>`) and the number of files. If the build failed, its error instead.
 - How to upload: the contents, not the folder itself; `index.html` and `workspace/index.html` last, so no page asks for files that aren't there yet. Leave the versioned files of earlier uploads on the server for a while, for cached pages and open tabs.
 
+- To end with: after the upload, run `/.medsyntax.org-smoke-test` to check the live EDITOR.
+
 Don't upload anything.
