@@ -76,21 +76,14 @@ test('an end without a start, or after cancel, records nothing', () => {
     assert.deepEqual(durations(win), []);
 });
 
-test('a start in another window counts on the common clock, and is recorded where it ends', () => {
-    // The WORKSPACE's page started 5 s earlier than the item's: their own times differ by 5000.
-    const workspace = fakeWindow(1000);
+test('a start the WORKSPACE puts in an item counts on the item\'s clock', () => {
+    // The WORKSPACE's page started 5 s before the item's, so their own times differ: the marks are on a common clock.
     const item = fakeWindow(6000);
     clock.now = 6100;
-    start(item, 'itemState'); // the WORKSPACE puts it in the item's timeline
+    start(item, 'itemState');
     clock.now = 6180;
     assert.equal(end(item, 'itemState'), 80);
-
-    clock.now = 6500;
-    start(workspace, 'databaseWarnings', 7);
-    clock.now = 6600;
-    assert.equal(end(item, 'databaseWarnings', 7, workspace), 100);
-    assert.deepEqual(durations(workspace), []);
-    assert.deepEqual(durations(item).map(({name}) => name), ['itemState', 'databaseWarnings']);
+    assert.deepEqual(durations(item).map(({name}) => name), ['itemState']);
 });
 
 test('only the newest 200 durations are kept', () => {

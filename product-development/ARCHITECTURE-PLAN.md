@@ -34,6 +34,8 @@ site/scripts/
     direct-calls.js  the calls between both pages that need an answer at once
     url-state.js     the WORKSPACE's link
     clipboard.js     copying, for the EDITOR's copy buttons
+    timing-marks.js  how long the user's waits take, for the timing tests
+    offline.js       registers the service worker
   hosts/
     standalone-host.js   the EDITOR opened directly
     workspace-host.js    the EDITOR as an item (postMessage)
@@ -51,6 +53,8 @@ site/scripts/
   references.js      no DOM, used by both pages
   databases.js       no DOM, used by both pages
 ```
+
+Next to `scripts/`, `site/sw.js` is the service worker: it keeps the site working without a connection ([OFFLINE-CACHING.md](OFFLINE-CACHING.md)).
 
 `third-party/` stays as it is: jQuery and the other vendored libraries keep their classic `<script>` tags, and our scripts use their globals.
 

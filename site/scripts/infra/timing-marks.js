@@ -5,9 +5,8 @@
 //
 //   start(win, name, key, {restart})  the wait for name begins, as a mark in win's timeline. A wait that has begun
 //                                     keeps its start, unless restart (the last of several, such as typing)
-//   end(win, name, key, startWindow)  it is over: its duration is recorded in win, and its start mark cleared. The
-//                                     start can be in another window of the same origin (the WORKSPACE's or an
-//                                     item's). Returns the duration in ms, or null when it hadn't begun
+//   end(win, name, key)               it is over: its duration is recorded in win, and its start mark cleared.
+//                                     Returns the duration in ms, or null when it hadn't begun
 //   cancel(win, name, key)            it ends without counting (a failed load, a link that needed no writing)
 //   record(win, name, key, ms)        a duration measured in one go
 //   durations(win)                    the last durations recorded in win: [{name, key, ms}], oldest first
@@ -22,7 +21,8 @@
 //   references       item: the WORKSPACE sends references, until the chips are drawn (editor/item-references.js)
 //   databaseWarnings item: the database changes in the WORKSPACE, until the database warnings follow
 //   link             standalone EDITOR: the last change to save, until the link is written (standalone-host.js)
-// Starts and ends in an item's window have the key '' : the window is the item.
+// Starts and ends in an item's window have the key '' : the window is the item. The WORKSPACE puts some of those
+// starts in the item's timeline itself.
 
 export const MedsyntaxTimingMarks = (() => {
     const startPrefix = 'medsyntax-start:';
@@ -67,13 +67,13 @@ export const MedsyntaxTimingMarks = (() => {
         return ms;
     }
 
-    function end(win, name, key = '', startWindow = win) {
+    function end(win, name, key = '') {
         try {
-            const mark = startMark(startWindow, name, key);
+            const mark = startMark(win, name, key);
             if (!mark) {
                 return null;
             }
-            startWindow.performance.clearMarks(startName(name, key));
+            win.performance.clearMarks(startName(name, key));
             return record(win, name, key, nowIn(win) - mark.detail.at);
         } catch (error) {
             return null;
