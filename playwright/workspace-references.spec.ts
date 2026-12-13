@@ -5,7 +5,7 @@ import {
     normalise, openItemBox, openWorkspace, titleField, waitForItems, workspaceItem, workspaceItems, withModule,
 } from './helpers';
 
-// References between items (#1 AND #3) in the WORKSPACE: REF in product-development/workspace-ux.md.
+// References between items (#1 AND #3) in the WORKSPACE: REF in product-development/WORKSPACE-UX.md.
 // M7 (a swap with repeats), larger circles and more problems are in unit/cases/references.json.
 
 const base = [

@@ -1,8 +1,8 @@
 # Keyboard navigation: requirements
 
-Status: **built** (2026-11-25), see [Decisions](#decisions) and [As built](workspace-ux.md#as-built). Not tested with a real screen reader.
+Status: **built** (2026-11-25), see [Decisions](#decisions) and [As built](WORKSPACE-UX.md#as-built). Not tested with a real screen reader.
 
-How this meets the new cards and actions (move, collapse, undo) is in [workspace-ux.md](workspace-ux.md#keyboard-navigation).
+How this meets the new cards and actions (move, collapse, undo) is in [WORKSPACE-UX.md](WORKSPACE-UX.md#keyboard-navigation).
 
 ## Goal and users
 
@@ -129,7 +129,7 @@ To become Playwright tests (`playwright/workspace-keyboard.spec.ts`). Unless sta
 7. **Invalid edit:** on `(b AND c)`, Enter, change it to `(b AND c`, Enter. An alert appears, and the input stays open.
 8. **Query with an error:** item 1 holds `(a OR b`. Down does nothing; Alt+Down selects item 2.
 9. **Typing:** arrows, T and Enter in the query box of item 1 (opened with Edit query) only affect the text. Escape selects item 1.
-10. **Remove:** item 2 of 3 is current and gets removed. The focus is on the Collapse button of the item now in that place, and Tab reaches its tree (KEY-5 in [workspace-ux.md](workspace-ux.md#keyboard-navigation)).
+10. **Remove:** item 2 of 3 is current and gets removed. The focus is on the Collapse button of the item now in that place, and Tab reaches its tree (KEY-5 in [WORKSPACE-UX.md](WORKSPACE-UX.md#keyboard-navigation)).
 11. **Number:** with three items, 2 on a card button selects item 2; 3 on one of its scopes selects item 3; 9 does nothing. In a text field, digits are typed. With twelve items, 1 and 2 quickly after each other selects item 12.
 12. **Whole query:** Enter on item 1 opens the scope edit with its whole query. Enter confirms a change; Escape, Tab and Shift+Tab cancel. Item 1 is then current, and Tab leaves it. Emptying the query shows the query box.
 13. **Selecting:** each way to select item 1 (1, Alt+Up, Escape in its title, Up from a scope, a click on it) marks its whole query. T goes to its title. An item without a valid query is marked itself.

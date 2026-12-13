@@ -70,7 +70,7 @@ The layout tests compare screenshots with baselines. After an intended layout ch
   - `site/scripts/third-party/`: unmodified copies of third-party libraries (see Attributions)
 - `server.js`: a static dev server with no dependencies
 - `playwright/`: the end-to-end tests
-- `product-development/`: research, requirements, the feature list (`FEATURES.md`), the backlog (`backlog.md`) and other product documents; not part of the site
+- `product-development/`: research, requirements, the feature list (`FEATURES.md`), the backlog (`BACKLOG.md`) and other product documents; not part of the site
 
 See `site/workspace/README.md` for how the workspace relates to the editor (items, messages, links), and `CLAUDE.md` for the full detail.
 

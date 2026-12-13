@@ -4,10 +4,10 @@ What is still to do for MedSyntax (EDITOR) and MedSyntaxMulti (WORKSPACE). Tick 
 
 Items are grouped by priority: **Now**, **Next** and **Later**. The order within a group is the ranking, so to change a priority, move the line. Each item starts with a category:
 
-- `[references]`: known risks of the WORKSPACE's references between items, not covered by REF in [workspace-ux.md](workspace-ux.md)
+- `[references]`: known risks of the WORKSPACE's references between items, not covered by REF in [WORKSPACE-UX.md](WORKSPACE-UX.md)
 - `[feature]`: a new feature that has been decided on
 - `[performance]`, `[testing]`, `[code]`, `[docs]`, `[idea]`
-- `[architecture]`: the open points of the JavaScript's structure. The details are in [Open points](architecture-plan.md#open-points) of the architecture plan; when one is done, update both lists
+- `[architecture]`: the open points of the JavaScript's structure. The details are in [Open points](ARCHITECTURE-PLAN.md#open-points) of the architecture plan; when one is done, update both lists
 
 ## Now
 - [ ] [feature] ASAP: import and export queries as a file. To decide: the format, JSON or CSV. Weigh how well Excel can open (and save) it: CSV opens in Excel directly but needs care with commas, quotes, line breaks and encoding (UTF-8 with BOM), JSON keeps the structure (titles, database, items) but Excel can't open it without Power Query. Also to decide: the EDITOR, the WORKSPACE or both
