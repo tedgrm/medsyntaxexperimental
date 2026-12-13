@@ -12,6 +12,8 @@ import {emptyItemInput, enterQuery, itemQuery, queryBox, waitForItems, workspace
 test.use({serviceWorkers: 'allow'});
 
 const root = path.join(__dirname, '..');
+const read = (...parts: string[]) => fs.readFileSync(path.join(root, ...parts), 'utf8');
+const removed = read('site', 'sw.js') === read('tools', 'remove-sw.js');
 let server: ChildProcess | undefined;
 
 test.afterEach(() => {
@@ -78,50 +80,54 @@ async function expectItemsToWork(page: Page) {
     expect(await itemQuery(page, 1)).toBe('asthma AND child');
 }
 
-test('offline, items can be added, duplicated and moved, and the WORKSPACE reloaded', async ({page}, testInfo) => {
-    await openCachedWorkspace(page, await serve(testInfo, copyOfSite(testInfo)));
-    await loseConnection();
-    await expectItemsToWork(page);
-});
+test.describe('with the service worker', () => {
+    test.skip(removed, 'site/sw.js is tools/remove-sw.js');
 
-test('offline, a published version keeps working too', async ({page}, testInfo) => {
-    await openCachedWorkspace(page, await serve(testInfo, publish(testInfo, 'aaaaaaaaaaaa')));
-    await loseConnection();
-    await expectItemsToWork(page);
-});
+    test('offline, items can be added, duplicated and moved, and the WORKSPACE reloaded', async ({page}, testInfo) => {
+        await openCachedWorkspace(page, await serve(testInfo, copyOfSite(testInfo)));
+        await loseConnection();
+        await expectItemsToWork(page);
+    });
 
-test('offline, the EDITOR opened directly reloads', async ({page}, testInfo) => {
-    await page.goto(await serve(testInfo, copyOfSite(testInfo)) + 'index.html');
-    await waitForWorker(page);
-    await enterQuery(page, 'asthma AND child');
-    await expect.poll(() => page.url()).toContain('query=');
-    await loseConnection();
-    await page.reload();
-    await expect(queryBox(page)).toHaveValue('asthma AND child');
-});
+    test('offline, a published version keeps working too', async ({page}, testInfo) => {
+        await openCachedWorkspace(page, await serve(testInfo, publish(testInfo, 'aaaaaaaaaaaa')));
+        await loseConnection();
+        await expectItemsToWork(page);
+    });
 
-// A published version, as on the website: only its pages wait for the network, its other files are from the cache.
-test('a connection that hangs does not stop a reload', async ({page}, testInfo) => {
-    await openCachedWorkspace(page, await serve(testInfo, publish(testInfo, 'aaaaaaaaaaaa')));
-    // Frozen: connections are accepted, and nothing answers.
-    server!.kill('SIGSTOP');
-    await page.reload();
-    await waitForItems(page, 1);
-});
+    test('offline, the EDITOR opened directly reloads', async ({page}, testInfo) => {
+        await page.goto(await serve(testInfo, copyOfSite(testInfo)) + 'index.html');
+        await waitForWorker(page);
+        await enterQuery(page, 'asthma AND child');
+        await expect.poll(() => page.url()).toContain('query=');
+        await loseConnection();
+        await page.reload();
+        await expect(queryBox(page)).toHaveValue('asthma AND child');
+    });
 
-test('a new version shows at once, and an open tab of the old one keeps working offline', async ({page, context}, testInfo) => {
-    const address = await serve(testInfo, publish(testInfo, 'aaaaaaaaaaaa'));
-    await openCachedWorkspace(page, address);
-    publish(testInfo, 'bbbbbbbbbbbb');
-    const newTab = await context.newPage();
-    await newTab.goto(address + 'workspace/');
-    await waitForItems(newTab, 1);
-    await expect(newTab.locator('#item-list iframe')).toHaveAttribute('src', /index-bbbbbbbbbbbb\.html/);
-    await expect.poll(() => newTab.evaluate(() => caches.keys())).toEqual(['medsyntax-aaaaaaaaaaaa', 'medsyntax-bbbbbbbbbbbb']);
-    await loseConnection();
-    await addItemAfter(page, 0);
-    await waitForItems(page, 2);
-    await expect(page.locator('#item-list iframe').first()).toHaveAttribute('src', /index-aaaaaaaaaaaa\.html/);
+    // A published version, as on the website: only its pages wait for the network, its other files are from the cache.
+    test('a connection that hangs does not stop a reload', async ({page}, testInfo) => {
+        await openCachedWorkspace(page, await serve(testInfo, publish(testInfo, 'aaaaaaaaaaaa')));
+        // Frozen: connections are accepted, and nothing answers.
+        server!.kill('SIGSTOP');
+        await page.reload();
+        await waitForItems(page, 1);
+    });
+
+    test('a new version shows at once, and an open tab of the old one keeps working offline', async ({page, context}, testInfo) => {
+        const address = await serve(testInfo, publish(testInfo, 'aaaaaaaaaaaa'));
+        await openCachedWorkspace(page, address);
+        publish(testInfo, 'bbbbbbbbbbbb');
+        const newTab = await context.newPage();
+        await newTab.goto(address + 'workspace/');
+        await waitForItems(newTab, 1);
+        await expect(newTab.locator('#item-list iframe')).toHaveAttribute('src', /index-bbbbbbbbbbbb\.html/);
+        await expect.poll(() => newTab.evaluate(() => caches.keys())).toEqual(['medsyntax-aaaaaaaaaaaa', 'medsyntax-bbbbbbbbbbbb']);
+        await loseConnection();
+        await addItemAfter(page, 0);
+        await waitForItems(page, 2);
+        await expect(page.locator('#item-list iframe').first()).toHaveAttribute('src', /index-aaaaaaaaaaaa\.html/);
+    });
 });
 
 test('tools/remove-sw.js takes the worker and its caches away', async ({page}, testInfo) => {
