@@ -5,10 +5,12 @@
 // The items are made last: everything they can call or send a message to is there before the first one loads.
 
 import {MedsyntaxDirectCalls} from '../infra/direct-calls.js';
+import {setUpOffline} from '../infra/offline.js';
 import {askBeforeScopeEdit, otherScopeEditIsOpen, setUpUnfinishedEdit} from './unfinished-edit.js';
 import {setUpWipNotice} from './wip-notice.js';
 import {startWorkspace} from './workspace.js';
 
+setUpOffline();
 setUpWipNotice();
 setUpUnfinishedEdit();
 

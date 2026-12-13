@@ -5,6 +5,7 @@
 // So the order in which the files arrive makes no difference, no click, key or message comes in between, and the
 // start-up is done before the page's load event.
 
+import {setUpOffline} from '../infra/offline.js';
 import {setUpColorMode} from './color-mode.js';
 import {editorHost, scopeEditor, setUpEditor, startEditor} from './editor.js';
 import {setUpHelpImage} from './help-image.js';
@@ -16,6 +17,7 @@ import {setUpItem, updateQueryView} from './item.js';
 import {setUpMenu} from './menu.js';
 import {setUpUnfinishedEdit} from './unfinished-edit.js';
 
+setUpOffline();
 setUpMenu();
 setUpColorMode();
 setUpHelpImage();

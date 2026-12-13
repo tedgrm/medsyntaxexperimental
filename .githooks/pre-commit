@@ -20,7 +20,7 @@ fi
 
 git diff --cached --name-only --diff-filter=ACMRD \
     | grep -v '^site/scripts/third-party/' \
-    | grep -qE '^(site/scripts/|unit/|package\.json$)' \
+    | grep -qE '^(site/|unit/|package\.json$)' \
     || exit 0
 
 if ! output=$(npm run --silent unit-test 2>&1); then

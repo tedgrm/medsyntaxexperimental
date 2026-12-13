@@ -53,6 +53,9 @@ export default defineConfig({
 
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
     trace: 'on-first-retry',
+
+    /* No service worker (site/sw.js): every page comes from the server. offline.spec.ts allows it. */
+    serviceWorkers: 'block',
   },
 
   /* All three browsers run. Use --project=<name> to run one (timing-<name> for the timing tests). */

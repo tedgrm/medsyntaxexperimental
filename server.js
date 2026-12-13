@@ -9,7 +9,8 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-const ROOT = path.join(__dirname, 'site');
+// SITE_ROOT: another folder, for the offline tests (a copy or a published version of site/)
+const ROOT = path.resolve(process.env.SITE_ROOT || path.join(__dirname, 'site'));
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = process.env.HOST || '127.0.0.1';
 

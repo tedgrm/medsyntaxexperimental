@@ -94,4 +94,7 @@ Medsyntax is a syntax assistant for (medical) search engine queries with a scope
 - Qodana code analysis config
 - `site/workspace/`: MedSyntaxMulti experimental version (v0.2), see WORKSPACE above
 
+## Offline
+- After one visit, the site keeps working when the connection is lost or hangs: items can be added, duplicated and moved, and both pages reloaded (a service worker, `site/sw.js`). Online, a new version shows at once
+
 The TODO list and known risks are in [BACKLOG.md](BACKLOG.md).
