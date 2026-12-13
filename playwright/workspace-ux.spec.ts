@@ -683,6 +683,9 @@ test.describe('WORKSPACE Edit, Copy and the icon buttons', () => {
             await expect(itemBox(page, 0)).toBeFocused();
         }
         await button(page, 'Collapse query 2').click();
+        // Item A's query box hides once the focus has left it, after a message to the WORKSPACE and back: its card
+        // shrinks, and a click before that, in Firefox, lands where the button was.
+        await expect(itemBox(page, 0)).toBeHidden();
         await button(page, 'Edit query B').click();
         await expect(itemBox(page, 1)).toBeFocused();
         await expect(button(page, 'Collapse query 2')).toBeVisible();

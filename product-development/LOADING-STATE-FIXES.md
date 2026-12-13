@@ -74,7 +74,7 @@ The same window exists in the first 300 ms, before the cover appears, also in `0
 - **Q13:** in the `text` state the "Loading…" row is there but invisible, so the query doesn't move when the spinner joins.
 - **Q14:** the fade shows only when the query reaches the cover's bottom 1.5 em, so a short query never fades; a failed new card has little room for the query, which is accepted.
 - **Q15:** with a query, the cover is aligned to the top (status centred, query left-aligned, muted, `message-box`); without one, the status is centred as before.
-- **Q16:** the flaky `workspace-loading.spec.ts` "after moving it" test holds the item's page (`holdItemPage`), not `editor.js`, which WebKit may keep in memory. A guess, checked with about 20 WebKit runs.
+- **Q16:** the flaky `workspace-loading.spec.ts` "after moving it" test holds the item's page (`holdItemPage`), not `editor.js`, which WebKit may keep in memory. Checked with 20 WebKit runs each: holding `editor.js`, 4 of 20 failed; holding the page, 20 of 20 passed.
 - **Q17:** tests now: `workspace-loading`, `script-loading` and `workspace-ux` in all browsers, plus the Q16 repeats; the full `npm run pw-test` before the commit.
 - **Q18:** this file is committed on the branch and removed in its last commit.
 - **Q20, Q21:** `CLAUDE.md` says how to serve a worktree's site (`PORT=8091 node server.js`), because the preview tool serves the main checkout.
