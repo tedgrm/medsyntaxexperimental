@@ -212,9 +212,15 @@ nav { display: flex; flex-wrap: wrap; gap: 4px 16px; flex-basis: 100%; }
 
 .item-editor { margin-top: 6px; position: relative; }
 /* While the item's EDITOR loads, and when it didn't (scripts/workspace/item-loading.js): over the iframe, so the
-   card keeps its height. */
-.item-loading { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; padding: 8px; background: var(--card); color: var(--ink); text-align: center; }
-.item-loading > span { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+   card keeps its height. The status on top, centred; with a query, the query under it, and what doesn't fit fades out
+   in the bottom padding and is cut off there (short text never reaches it, so it doesn't fade). */
+.item-loading { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 8px; padding: 8px 8px 1.5em; overflow: hidden; background: var(--card); color: var(--ink); text-align: center; }
+.item-loading:has(.item-loading-query:not([hidden])) { justify-content: flex-start; }
+.item-loading::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1.5em; background: linear-gradient(to bottom, transparent, var(--card)); pointer-events: none; }
+.item-loading > span { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; flex-shrink: 0; }
+/* Its place is kept before the spinner joins, so the query doesn't move. */
+[data-loading="text"] .item-loading-busy { visibility: hidden; }
+.item-loading-query { flex-shrink: 0; font: message-box; color: var(--muted); text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
 .item-loading .spinner { width: 1.1em; height: 1.1em; border: 3px solid var(--muted); border-right-color: transparent; border-radius: 50%; animation: item-loading-spin .8s linear infinite; }
 @keyframes item-loading-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .item-loading .spinner { animation: none; } }

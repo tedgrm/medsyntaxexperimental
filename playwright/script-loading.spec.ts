@@ -309,12 +309,20 @@ test.describe('WORKSPACE and its items: who is ready first', () => {
         await expect.poll(() => linkQueries(page)).toEqual(['', 'bb', '#1 OR #2']);
     });
 
+    // The one window in which a loading item takes text: an empty item, before its "Loading…" cover shows after 300 ms
+    // (workspace/item-loading.js). The clock holds that window open: a held module alone lets the cover come.
     test('what was typed in an empty item that is still loading stays', async ({page}) => {
+        await page.clock.install({time: new Date('2026-01-01T00:00:00')});
+        await page.clock.pauseAt(new Date('2026-01-01T00:00:10'));
         const release = await holdScript(page, 'editor/item.js');
         await page.goto('/workspace/', {waitUntil: 'commit'});
         await itemBox(page, 0).click();
         await itemBox(page, 0).pressSequentially('heart OR lung');
+        await expect(workspaceItem(page, 0).locator('.item-loading')).toBeHidden();
         release();
+        // The start-up ends with the look of an item (hosts/workspace-host.js); its load event follows at once.
+        await expect(itemFrame(page, 0).locator('body.ws-iframe-body')).toBeAttached();
+        await page.clock.resume();
         await waitForItems(page, 1);
         await expect(itemFrame(page, 0).locator('#medsyntax-target1 .term')).toHaveCount(2);
         // The box stays open under the user's hands.

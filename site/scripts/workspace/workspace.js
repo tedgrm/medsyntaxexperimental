@@ -228,6 +228,7 @@ export function createItem(queryString) {
                     <span class="item-loading-busy" hidden><span class="spinner" aria-hidden="true"></span>Loading…</span>
                     <span class="item-loading-failed" role="alert" hidden>This query didn't load.
                         <button class="btn" data-part="reload">Reload page</button></span>
+                    <div class="item-loading-query" aria-hidden="true" hidden></div>
                 </div>
             </div>
         </div>`;
