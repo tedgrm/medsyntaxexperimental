@@ -5,10 +5,12 @@ What is still to do for MedSyntax (EDITOR) and MedSyntaxMulti (WORKSPACE). Tick 
 Items are grouped by priority: **Now**, **Next** and **Later**. The order within a group is the ranking, so to change a priority, move the line. Each item starts with a category:
 
 - `[references]`: known risks of the WORKSPACE's references between items, not covered by REF in [workspace-ux.md](workspace-ux.md)
+- `[feature]`: a new feature that has been decided on
 - `[performance]`, `[testing]`, `[code]`, `[docs]`, `[idea]`
 - `[architecture]`: the open points of the JavaScript's structure. The details are in [Open points](architecture-plan.md#open-points) of the architecture plan; when one is done, update both lists
 
 ## Now
+- [ ] [feature] ASAP: import and export queries as a file. To decide: the format, JSON or CSV. Weigh how well Excel can open (and save) it: CSV opens in Excel directly but needs care with commas, quotes, line breaks and encoding (UTF-8 with BOM), JSON keeps the structure (titles, database, items) but Excel can't open it without Power Query. Also to decide: the EDITOR, the WORKSPACE or both
 - [ ] [references] `#` numbers that aren't seen as references (`#1[tiab]`, ranges as `#1-#3`) are not rewritten, so they silently point to the wrong line after a move
 - [ ] [performance] Diagnose excessively long tasks while a user runs the software and edits queries (EDITOR and WORKSPACE): find what blocks the page and why, e.g. with the browser's performance profiler and long queries or many items. `infra/timing-marks.js` and the Bombadil timing budgets already measure some waits
 - [ ] [testing] Bombadil: more exploration in parallel, with the experimental `bombadil browser fuzz` (`--parallelism`, `--swarm`, short runs with `--time-limit-run`; `bombadil browser shrink` for a failing trace). First a trial by hand (EDITOR at parallelism 4, WORKSPACE at 3, 10 minutes each, nothing else running): CPU and memory, false timing violations (`linkFollowsItems`), whether `--reproduce` still replays. Then npm scripts `bombadil-fuzz` and `bombadil-fuzz-workspace` (the current scripts stay for `/.test-everything`), traces in a git-ignored folder, maybe a skill `/.bombadil-fuzz`, and CLAUDE.md updated. Not part of `/.test-everything`. To decide: how long a run (10 or 30 minutes, overnight), and both pages or the WORKSPACE first
