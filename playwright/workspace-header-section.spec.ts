@@ -31,6 +31,15 @@ async function expectSectionOpen(page: Page, open: boolean) {
     await expect(page.getByRole('navigation', {name: 'MedSyntax tools'})).toHaveCount(open ? 1 : 0);
 }
 
+/**
+ * The two help panels' states are stored. The page stores one at its toggle event, which the browser fires a moment after
+ * the click: a test that reloads right away gets there first.
+ */
+async function expectHelpStored(page: Page, keys: 'open' | 'closed', scope: 'open' | 'closed') {
+    await expect.poll(() => page.evaluate(() => [localStorage.getItem('medsyntaxqa-header-keys'),
+        localStorage.getItem('medsyntaxqa-header-scope-manual')])).toEqual([keys, scope]);
+}
+
 test.beforeEach(async ({page}) => {
     await openWorkspace(page, [A, B, C]);
 });
@@ -125,6 +134,7 @@ test('6. the help panels keep their own state, also after a reload; the number-k
     await expect(scopeManual(page)).not.toHaveAttribute('open');
     await page.getByText('Scope editor manual', {exact: true}).click();
     await page.getByText('Keyboard keys manual', {exact: true}).click();
+    await expectHelpStored(page, 'closed', 'open');
     await page.reload();
     await waitForItems(page, 3);
     await expect(keysHelp(page)).not.toHaveAttribute('open');
