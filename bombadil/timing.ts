@@ -100,6 +100,11 @@ export function withinBudget(over: ReturnType<typeof overBudget>) {
     return always(() => calibrating || over.current.length === 0);
 }
 
+// In place of a budget, for the fuzz specs (editor.fuzz.ts, workspace.fuzz.ts): a property that always holds.
+export function noBudget() {
+    return always(() => true);
+}
+
 // --- Liveness bounds
 
 // After Back, Forward or Reload, Bombadil can record no state for seconds while the page loads.

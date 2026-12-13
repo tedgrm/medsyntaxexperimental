@@ -130,7 +130,10 @@ export const badgesNumberTheItems = always(
 );
 
 // The link keeps up with the list: once things settle, it holds every item, in order, with the query its EDITOR
-// shows and the title in its card header. Whitespace at the ends is ignored.
+// shows and the title in its card header. Whitespace at the ends is ignored. An item that the WORKSPACE is still
+// loading can't be compared yet, so it counts as right: Bombadil's interception of script requests can keep items
+// loading for 10 seconds and more (timing.ts), most of all with browsers in parallel (npm run bombadil-fuzz-workspace).
+// itemsGetReady catches an item that never gets ready, and a lost link shows once it has.
 const same = (a: string, b: string) => a.trim() === b.trim();
 export const linkFollowsItems = always(
     eventually(() => {
@@ -139,10 +142,10 @@ export const linkFollowsItems = always(
         }
         const onPage = itemsOnPage.current;
         const inLink = itemsInLink.current;
-        return onPage.length === inLink.length && onPage.every((item, position) =>
+        return onPage.length === inLink.length && onPage.every((item, position) => item.loading || (
             item.query !== null
             && same(item.query, inLink[position].query)
-            && same(item.title, inLink[position].title));
+            && same(item.title, inLink[position].title)));
     // 15 seconds: after a reload with many items Bombadil can record no state for 7 seconds, and its last state is
     // from before the WORKSPACE wrote its link. A link that is lost stays wrong, so it is still found.
     }).within(15, 'seconds'),
