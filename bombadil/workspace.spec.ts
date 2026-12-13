@@ -203,11 +203,13 @@ export const visualisationFollowsQuery = catchesUp(() => readyItems().every(({it
     || item.visualisation === item.query.replace(/\s+/g, '')), workspaceBound);
 
 // No late message overwrites a newer view: once right, the cards' look and the chips stay right for a second, as long
-// as what they should show stays the same.
+// as what they should show stays the same. A new page in an item (page) counts as a change: after a second load the
+// rest can be as before the first, while the new page is ready but its itemState message hasn't arrived yet (the
+// WORKSPACE sends it at the load event). itemLooksLikeItsCard and referencesFollowTheirItems still need it to arrive.
 const whatTheCardsShow = () => JSON.stringify({
     theme: workspaceTheme.current,
     database: chosenDatabase.current,
-    items: itemsOnPage.current.map((item) => [item.id, item.ready, item.cardColor, item.title, item.query]),
+    items: itemsOnPage.current.map((item) => [item.id, item.page, item.ready, item.cardColor, item.title, item.query]),
 });
 export const itemLookStaysRight = staysRight(itemsLookLikeTheirCards, whatTheCardsShow);
 export const referencesStayRight = staysRight(referencesMatchTheirItems, whatTheCardsShow);
