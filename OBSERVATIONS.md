@@ -5,6 +5,7 @@ OBSERVATIONS
 - Using agents leaves more time for thinking about compliance-related questions
 - Using agents leaves more time for thinking about quality-assurance workflows in an agent-based software delivery system
 - Being able to easily implement workflow-related features for one’s development process makes it more important to prioritize them before implementing product features
+- Backlog prioritisation is more important than ever
 - Risk-based testing
 - Asking the LLM: “What do you mean by ...?” seems useful in the review process
 - Claude Opus 5.5 Medium seems capable of determining whether a failing test means it should fix the test or whether there is a bug
