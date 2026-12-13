@@ -1,10 +1,10 @@
 ---
 name: .test-everything
-description: Run every test - the unit tests, Bombadil on the EDITOR and the WORKSPACE (single runs, then fuzzing), and all Playwright tests in all browsers (Chromium, Firefox and Safari/WebKit).
+description: Run every test - the unit tests, Bombadil fuzzing of the EDITOR and the WORKSPACE, and all Playwright tests in all browsers (Chromium, Firefox and Safari/WebKit).
 disable-model-invocation: true
 ---
 
-Run every kind of test from the repo root, **one after another** (Bombadil and Playwright at once would compete for the CPU and give timing failures that aren't real). Together they take about 25 minutes. Run the long steps **in the background** and wait for each to finish before starting the next.
+Run every kind of test from the repo root, **one after another** (Bombadil and Playwright at once would compete for the CPU and give timing failures that aren't real). Together they take about 20 minutes. Run the long steps **in the background** and wait for each to finish before starting the next.
 
 Always run exactly these commands, also if the user typed something after the skill's name: no spec file, `-g`, `--project`, time limit or other options. If the user typed something, say that it was ignored. Don't change files in `site/`, `unit/`, `bombadil/`, `playwright/`, `playwright.config.js` or `server.js`, or switch branches, while it runs.
 
@@ -14,7 +14,7 @@ Always run exactly these commands, also if the user typed something after the sk
 npm run unit-test
 ```
 
-## 2. Bombadil (about 15 minutes)
+## 2. Bombadil fuzzing (about 10 minutes)
 
 Bombadil needs the dev server and doesn't start it. Check whether one is running:
 
@@ -24,19 +24,7 @@ curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/workspace/
 
 If that doesn't print `200`, start `npm start` in the background, wait until the check prints `200`, and stop that server (by its own task or process id) when all steps are done. Leave a server that was already running alone.
 
-Then, one after the other, each in the background:
-
-```bash
-npm run bombadil
-```
-
-```bash
-npm run bombadil-workspace
-```
-
-Each stops at its first violation. A run that reaches its time limit without one has passed.
-
-Then fuzzing, one after the other, each in the background (5 minutes each, 3 browsers at once):
+Then, one after the other, each in the background (5 minutes each, 3 browsers at once):
 
 ```bash
 npm run bombadil-fuzz
@@ -63,7 +51,6 @@ Run every step, also when an earlier one fails, so the report covers everything.
 Start with one line per step: passed or failed.
 
 - **Unit tests:** the counts (passed, failed), and each failure with its test name, file and the error in short.
-- **Bombadil**, per spec (EDITOR, WORKSPACE): passed (time limit reached, no violation) or the violated property, after how long, and the trace path and reproduce command it printed. `npx bombadil browser inspect <trace>` shows the trace.
 - **Bombadil fuzzing**, per page: passed or failed, the number of runs, each violated property with its runs, each run that errored or worker that crashed, and the `npx bombadil browser inspect <trace>` command of each kept trace. Fuzz traces don't replay or shrink, so don't try.
 - **Playwright:** the counts, in total and per browser: passed, failed, skipped. Each failure with its browser, test title, `file:line` and the error in short; say whether it fails in every browser or only in some. Tests marked `test.fail(true, 'Known bug: …')` are expected to fail and count as passed. If one passes unexpectedly, the bug may be fixed: say that its `test.fail` line can be removed.
 

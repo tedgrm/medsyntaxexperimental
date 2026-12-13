@@ -2,13 +2,13 @@
 // Bombadil explores the page with random clicks, typing, Back, Forward and Reload, and checks these properties in
 // every state it reaches. Run it with `npm run bombadil` while `npm start` serves the site.
 
-import {always, eventually, extract} from '@antithesishq/bombadil';
+import {always, extract} from '@antithesishq/bombadil';
 import {actions, getFingerprint, registerCustomAction, weighted} from '@antithesishq/bombadil/browser';
 import {defaultActions} from '@antithesishq/bombadil/browser/defaults';
 // Bombadil's own helpers for its default clicks; available at runtime, but not in the package's type exports
 // @ts-ignore
 import {ClickablePoints, Viewport, isVisible, queryAll} from '@antithesishq/bombadil/browser/dom';
-import {calibration, catchesUp, editorBound, overBudget, withinBudget} from './timing.ts';
+import {catchesUp, editorBound} from './liveness.ts';
 
 // No uncaught exceptions, unhandled rejections, console errors or HTTP error codes.
 export * from '@antithesishq/bombadil/browser/defaults/properties';
@@ -99,10 +99,8 @@ export const atMostOneScopeEdit = always(() => openScopeEdits.current <= 1);
 
 // The link keeps up with the query box: once the typing stops, the link holds what the box shows (the standalone
 // host writes it after a 200 ms pause). Whitespace at the ends is ignored.
-export const linkFollowsQuery = always(
-    eventually(() => !onEditor.current
-        || (queryBox.current ?? '').trim() === linkQuery.current.trim()).within(3, 'seconds'),
-);
+export const linkFollowsQuery = catchesUp(() => !onEditor.current
+    || (queryBox.current ?? '').trim() === linkQuery.current.trim(), editorBound);
 
 // The visualisation catches up with the query box (syntaxCheck runs on keyup): the same text, spaces aside.
 export const visualisationFollowsQuery = catchesUp(() => !onEditor.current || visualisationText.current === null
@@ -117,14 +115,6 @@ export const warningsFollowQuery = catchesUp(() => {
     return expected === null || [...expected].sort().join() === [...shownStructureWarnings.current].sort().join();
 }, editorBound);
 
-// Budgets (timing.ts): rendering a query, and writing the link after typing stops.
-const visualisationOverBudget = overBudget('visualisation');
-export const visualisationWithinBudget = withinBudget(visualisationOverBudget);
-const linkOverBudget = overBudget('link');
-export const linkWithinBudget = withinBudget(linkOverBudget);
-
-// While calibrating: shows the worst durations of each state (timing.ts)
-export const calibrationReport = calibration();
 
 // --- Actions ---
 

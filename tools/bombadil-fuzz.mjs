@@ -25,11 +25,12 @@ import {fileURLToPath} from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const server = 'http://127.0.0.1:8080';
 
-// Per page: where it starts, where exploration may go, the spec without timing budgets, and how long one run lasts.
+// Per page: where it starts, where exploration may go, its spec (the same as for npm run bombadil and
+// bombadil-workspace), and how long one run lasts.
 // WORKSPACE runs are longer: their first seconds go to loading the items, and a Reload can take 12 seconds.
 const pages = {
-    editor: {name: 'EDITOR', path: '/index.html', allow: '/index.html*', spec: 'bombadil/editor.fuzz.ts', run: 30},
-    workspace: {name: 'WORKSPACE', path: '/workspace/', allow: '/workspace/*', spec: 'bombadil/workspace.fuzz.ts', run: 60},
+    editor: {name: 'EDITOR', path: '/index.html', allow: '/index.html*', spec: 'bombadil/editor.spec.ts', run: 30},
+    workspace: {name: 'WORKSPACE', path: '/workspace/', allow: '/workspace/*', spec: 'bombadil/workspace.spec.ts', run: 60},
 };
 // Browsers at once. 4 gave a browser that didn't start and a screenshot that timed out (10 cores, 16 GB).
 const parallelism = 3;
