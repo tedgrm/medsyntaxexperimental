@@ -11,3 +11,6 @@
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
+
+# Bombadil fuzzing (tools/bombadil-fuzz.mjs)
+/bombadil-traces/

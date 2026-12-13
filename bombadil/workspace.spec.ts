@@ -2,14 +2,14 @@
 // Bombadil explores the page with random clicks, typing, Back, Forward and Reload, and checks these properties in
 // every state it reaches. Run it with `npm run bombadil-workspace` while `npm start` serves the site.
 
-import {always, eventually, extract} from '@antithesishq/bombadil';
+import {always, extract} from '@antithesishq/bombadil';
 import {actions, getFingerprint, registerCustomAction, weighted} from '@antithesishq/bombadil/browser';
 import {defaultActions} from '@antithesishq/bombadil/browser/defaults';
 // Bombadil's own helpers for its default clicks; available at runtime, but not in the package's type exports
 // @ts-ignore
 import {ClickablePoints, Viewport, isVisible, queryAll} from '@antithesishq/bombadil/browser/dom';
 import {MedsyntaxTimingMarks} from '../site/scripts/infra/timing-marks.js';
-import {calibration, catchesUp, overBudget, staysRight, withinBudget, workspaceBound} from './timing.ts';
+import {catchesUp, catchesUpWith, itemReadyBound, staysRight, workspaceBound} from './liveness.ts';
 
 // No uncaught exceptions, unhandled rejections, console errors or HTTP error codes.
 export * from '@antithesishq/bombadil/browser/defaults/properties';
@@ -30,6 +30,7 @@ function rgb(hex: string) {
 // (as hasOpenScopeEdit in editor/main.js).
 //  - loading: the WORKSPACE is loading it (a start of itemReady in its timeline, infra/timing-marks.js); ready: its
 //    EDITOR offered its direct calls and the WORKSPACE has finished loading it; failed, missing: what the card shows
+//  - page: when the document in its iframe started (performance.timeOrigin): a new one for every load
 //  - cardColor, itemColor: --item-color of the card and inside the item; itemTheme: the item's data-theme
 //  - treeLabel: the item's label (editor/item.js: its title, or Query <number>)
 //  - database: the database the item checks against (#warnings-database); visualisation: its text without spaces,
@@ -51,6 +52,7 @@ const itemsOnPage = extract((state) => [...state.document.querySelectorAll('#ite
     const drawn = [...(doc?.querySelectorAll('#item-refs .drawn-ref') ?? [])] as HTMLElement[];
     return {
         id,
+        page: (frame?.contentWindow as Window | null)?.performance?.timeOrigin ?? null,
         badge: li.querySelector('[data-part="badge"]')?.textContent ?? '',
         title: (li.querySelector('[data-part="title"]') as HTMLInputElement | null)?.value ?? '',
         query: box ? box.value : null,
@@ -130,32 +132,41 @@ export const badgesNumberTheItems = always(
 );
 
 // The link keeps up with the list: once things settle, it holds every item, in order, with the query its EDITOR
-// shows and the title in its card header. Whitespace at the ends is ignored.
+// shows and the title in its card header. Whitespace at the ends is ignored. An item that the WORKSPACE is still
+// loading can't be compared yet, so it counts as right: Bombadil's interception of script requests can keep items
+// loading for 10 seconds and more (liveness.ts), most of all with browsers in parallel (npm run
+// bombadil-fuzz-workspace). itemsGetReady catches an item that never gets ready, and a lost link shows once it has.
 const same = (a: string, b: string) => a.trim() === b.trim();
-export const linkFollowsItems = always(
-    eventually(() => {
-        if (!onWorkspace.current) {
-            return true;
-        }
-        const onPage = itemsOnPage.current;
-        const inLink = itemsInLink.current;
-        return onPage.length === inLink.length && onPage.every((item, position) =>
-            item.query !== null
-            && same(item.query, inLink[position].query)
-            && same(item.title, inLink[position].title));
-    // 15 seconds: after a reload with many items Bombadil can record no state for 7 seconds, and its last state is
-    // from before the WORKSPACE wrote its link. A link that is lost stays wrong, so it is still found.
-    }).within(15, 'seconds'),
-);
+export const linkFollowsItems = catchesUp(() => {
+    if (!onWorkspace.current) {
+        return true;
+    }
+    const onPage = itemsOnPage.current;
+    const inLink = itemsInLink.current;
+    return onPage.length === inLink.length && onPage.every((item, position) => item.loading || (
+        item.query !== null
+        && same(item.query, inLink[position].query)
+        && same(item.title, inLink[position].title)));
+}, workspaceBound);
 
-// --- Loading and timing properties (timing.ts) ---
+// --- Loading and the view catching up (liveness.ts) ---
 
 const readyItems = () => itemsOnPage.current.map((item, position) => ({item, position}))
     .filter(({item}) => item.ready);
 
-// Every card's item gets ready, or the card says it didn't load: none keeps loading (its own limit is 20 s,
-// workspace/item-loading.js).
-export const itemsGetReady = catchesUp(() => itemsOnPage.current.every((item) => item.ready || item.failed), 25);
+// Every load of an item ends: it gets ready, or the card says it didn't load (its own limit is 20 s,
+// workspace/item-loading.js). Per load, not for all items at once: Moving, adding and duplicating items, and a database
+// change that rewrites the references of an item that isn't ready, load items again, so under fuzz (an action every
+// 0.2 s, a load of 7 to 10 s) there may be no moment with every item ready, while no item is stuck. A load that is
+// replaced by a new one (another page in the iframe) or an item that is removed needs no more waiting.
+const isSettled = (item: {ready: boolean, failed: boolean}) => item.ready || item.failed;
+export const itemsGetReady = catchesUpWith(() => {
+    const loads = itemsOnPage.current.filter((item) => !isSettled(item)).map(({id, page}) => ({id, page}));
+    return loads.length === 0 ? null : () => loads.every(({id, page}) => {
+        const item = itemsOnPage.current.find((now) => now.id === id);
+        return !item || isSettled(item) || item.page !== page;
+    });
+}, itemReadyBound);
 
 // Against the dev server, which has every file, no card fails to load and no item's page is gone.
 export const noItemFailsOnHealthyServer = always(() => itemsOnPage.current.every((item) => !item.failed && !item.missing));
@@ -201,20 +212,6 @@ const whatTheCardsShow = () => JSON.stringify({
 export const itemLookStaysRight = staysRight(itemsLookLikeTheirCards, whatTheCardsShow);
 export const referencesStayRight = staysRight(referencesMatchTheirItems, whatTheCardsShow);
 
-// Budgets
-const itemReadyOverBudget = overBudget('itemReady');
-export const itemReadyWithinBudget = withinBudget(itemReadyOverBudget);
-const itemStateOverBudget = overBudget('itemState');
-export const itemStateWithinBudget = withinBudget(itemStateOverBudget);
-const referencesOverBudget = overBudget('references');
-export const referencesWithinBudget = withinBudget(referencesOverBudget);
-const databaseWarningsOverBudget = overBudget('databaseWarnings');
-export const databaseWarningsWithinBudget = withinBudget(databaseWarningsOverBudget);
-const visualisationOverBudget = overBudget('visualisation');
-export const visualisationWithinBudget = withinBudget(visualisationOverBudget);
-
-// While calibrating: shows the worst durations of each state (timing.ts)
-export const calibrationReport = calibration();
 
 // --- Actions ---
 

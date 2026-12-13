@@ -1,6 +1,6 @@
-// How long the moments that the user waits for take, measured by the pages themselves, for the timing properties of
-// the Bombadil specs (bombadil/timing.ts). Bombadil records its states only between its actions, sometimes seconds
-// apart, so it can't time them itself. Used by both pages. No DOM; gets its windows passed in, and uses only their
+// How long the moments that the user waits for take, measured by the pages themselves, for the timing tests in
+// Playwright (playwright/timing.spec.ts), which check them against budgets. The Bombadil spec of the WORKSPACE reads
+// whether an item is loading from it. Used by both pages. No DOM; gets its windows passed in, and uses only their
 // performance timeline (user timing marks), so it shows nothing and costs next to nothing.
 //
 //   start(win, name, key, {restart})  the wait for name begins, as a mark in win's timeline. A wait that has begun
@@ -11,8 +11,11 @@
 //   cancel(win, name, key)            it ends without counting (a failed load, a link that needed no writing)
 //   record(win, name, key, ms)        a duration measured in one go
 //   durations(win)                    the last durations recorded in win: [{name, key, ms}], oldest first
+//   isWaiting(win, name)              whether a wait for name (any key) has begun in win and not ended
+//   forgetDurations(win)              clears the durations recorded in win, so only later ones count (the
+//                                     timing tests, between set-up and action); waits that began keep running
 //
-// The names (one budget each in bombadil/timing.ts):
+// The names (one budget each in playwright/timing-budgets.ts):
 //   itemReady        WORKSPACE: a card starts to load its item, until the item is ready (item-loading.js). Key: id
 //   visualisation    EDITOR: a check starts, until the query is rendered (syntaxCheck in editor.js)
 //   itemState        item: the WORKSPACE sends itemState, until the item has applied it (editor/item.js)
@@ -24,7 +27,7 @@
 export const MedsyntaxTimingMarks = (() => {
     const startPrefix = 'medsyntax-start:';
     const durationPrefix = 'medsyntax-duration:';
-    // Durations stay until this many newer ones are recorded, so Bombadil sees each one in a later state.
+    // Durations stay until this many newer ones are recorded, so a page that runs long can't fill its timeline.
     const kept = 200;
     const counts = new WeakMap();
 
@@ -91,5 +94,24 @@ export const MedsyntaxTimingMarks = (() => {
             .map((entry) => entry.detail);
     }
 
-    return {start, end, cancel, record, durations, startPrefix, durationPrefix};
+    function isWaiting(win, name) {
+        try {
+            return win.performance.getEntriesByType('mark')
+                .some((entry) => entry.name.startsWith(startPrefix + name + ':'));
+        } catch (error) {
+            return false;
+        }
+    }
+
+    function forgetDurations(win) {
+        try {
+            win.performance.getEntriesByType('mark')
+                .filter((entry) => entry.name.startsWith(durationPrefix))
+                .forEach((entry) => win.performance.clearMarks(entry.name));
+        } catch (error) {
+            // as above
+        }
+    }
+
+    return {start, end, cancel, record, durations, isWaiting, forgetDurations, startPrefix, durationPrefix};
 })();

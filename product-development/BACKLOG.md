@@ -12,8 +12,7 @@ Items are grouped by priority: **Now**, **Next** and **Later**. The order within
 ## Now
 - [ ] [feature] ASAP: import and export queries as a file. To decide: the format, JSON or CSV. Weigh how well Excel can open (and save) it: CSV opens in Excel directly but needs care with commas, quotes, line breaks and encoding (UTF-8 with BOM), JSON keeps the structure (titles, database, items) but Excel can't open it without Power Query. Also to decide: the EDITOR, the WORKSPACE or both
 - [ ] [references] `#` numbers that aren't seen as references (`#1[tiab]`, ranges as `#1-#3`) are not rewritten, so they silently point to the wrong line after a move
-- [ ] [performance] Diagnose excessively long tasks while a user runs the software and edits queries (EDITOR and WORKSPACE): find what blocks the page and why, e.g. with the browser's performance profiler and long queries or many items. `infra/timing-marks.js` and the Bombadil timing budgets already measure some waits
-- [ ] [testing] Bombadil: more exploration in parallel, with the experimental `bombadil browser fuzz` (`--parallelism`, `--swarm`, short runs with `--time-limit-run`; `bombadil browser shrink` for a failing trace). First a trial by hand (EDITOR at parallelism 4, WORKSPACE at 3, 10 minutes each, nothing else running): CPU and memory, false timing violations (`linkFollowsItems`), whether `--reproduce` still replays. Then npm scripts `bombadil-fuzz` and `bombadil-fuzz-workspace` (the current scripts stay for `/.test-everything`), traces in a git-ignored folder, maybe a skill `/.bombadil-fuzz`, and CLAUDE.md updated. Not part of `/.test-everything`. To decide: how long a run (10 or 30 minutes, overnight), and both pages or the WORKSPACE first
+- [ ] [performance] Diagnose excessively long tasks while a user runs the software and edits queries (EDITOR and WORKSPACE): find what blocks the page and why, e.g. with the browser's performance profiler and long queries or many items. `infra/timing-marks.js` and the timing tests (`playwright/timing.spec.ts`) already measure some waits
 
 ## Next
 - [ ] [references] In existing links, and in a strategy pasted from elsewhere, `#1` means item 1, also if it meant another line. A strategy pasted below other items refers to the wrong ones
@@ -21,7 +20,7 @@ Items are grouped by priority: **Now**, **Next** and **Later**. The order within
 - [ ] [references] Copy full query doesn't check the combined query against a database: length limits and field syntax can still make it invalid
 - [ ] [references] Apostrophes count as quotes (intended, see Syntax checks): `Crohn's` makes a referenced query "unbalanced", and text between two apostrophes is quoted, so a `#1` in it is no reference
 - [ ] [references] WebKit can stop loading an item's scripts during quick changes; the item now loads again at once (at most three times), but why WebKit stops the loads is not fixed
-- [ ] [testing] Run Playwright tests in GitHub Actions
+- [ ] [testing] Run Playwright tests in GitHub Actions. Leave out the timing tests (`npm run pw-timing`) until they are calibrated on its runners: their budgets hold on the machine in `calibratedOn` (`playwright/timing-budgets.ts`) only
 - [ ] [architecture] Remove the copy of the structure rules of `core/rules/` in `references.js` (`hasUnbalancedSyntax`)
 - [ ] [docs] Change the issue link in the WORKSPACE's work-in-progress warning (now `tedoutlook/medsyntaxqa/issues`, temporary) to the final issue page, like the header's "Report an issue" link
 - [ ] [idea] Test the WORKSPACE with a real screen reader (VoiceOver, NVDA)
