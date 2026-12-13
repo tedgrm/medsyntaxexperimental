@@ -2,7 +2,7 @@
 
 Medsyntax is a syntax assistant for (medical) search-engine queries, with a scope-driven editor. It is a plain static site (HTML + JS + jQuery), with no build step and no framework. It is deployed to GitHub Pages by `.github/workflows/static.yml`, which publishes only a versioned copy of the `site/` folder (`deploy/`; the Pages source must be GitHub Actions).
 
-See `product-development/FEATURES.md` for the feature list and `product-development/backlog.md` for the TODO list and known risks. Keep both up to date when you add or finish features.
+See `product-development/FEATURES.md` for the feature list and `product-development/BACKLOG.md` for the TODO list and known risks. Keep both up to date when you add or finish features.
 
 ## Layout
 
@@ -71,7 +71,7 @@ See `product-development/FEATURES.md` for the feature list and `product-developm
   - `workspace-database.spec.ts`: the WORKSPACE's database choice and the warnings of an item, including links without `db` (the queries per database: `unit/cases/databases.json`).
   - `workspace-minimal-view.spec.ts`: the View switch (full, minimal): hidden buttons, editing in minimal, open scope edits, and links with and without `view`.
   - `workspace-header-section.spec.ts`: the header section "Links, colours & help": collapsed for a new visitor, remembered (also its help disclosures), Escape, keyboard, minimal view, narrow screens. Tests that use the tool links, Colours, Keyboard keys manual, Scope editor manual or the number-keys switch open it first (`openHeaderSection`).
-  - `workspace.spec.ts`: the WORKSPACE (items, Add/Remove, query sync to its link, edit mode, reload, item sizing, an item that loads without its scripts). `workspace-ux.spec.ts`: the scenarios of `workspace-ux.md`. `workspace-keyboard.spec.ts`: keyboard navigation. `workspace-empty-item.spec.ts`: the input of an empty item (scope editor instead of the query box). `workspace-one-scope-edit.spec.ts`: only one scope edit open at a time (the dialog before a second one). `workspace-references.spec.ts`: references between items (moving, Undo, open edits, loading, circles). `workspace-reference-syntax.spec.ts`: references in the form of the chosen database (Ovid `1`, EBSCO `S1`). `workspace-layout.spec.ts`: screenshots, light, dark and greyscale, in full and minimal view (baselines in its `-snapshots` folder, refreshed like the EDITOR's).
+  - `workspace.spec.ts`: the WORKSPACE (items, Add/Remove, query sync to its link, edit mode, reload, item sizing, an item that loads without its scripts). `workspace-ux.spec.ts`: the scenarios of `WORKSPACE-UX.md`. `workspace-keyboard.spec.ts`: keyboard navigation. `workspace-empty-item.spec.ts`: the input of an empty item (scope editor instead of the query box). `workspace-one-scope-edit.spec.ts`: only one scope edit open at a time (the dialog before a second one). `workspace-references.spec.ts`: references between items (moving, Undo, open edits, loading, circles). `workspace-reference-syntax.spec.ts`: references in the form of the chosen database (Ovid `1`, EBSCO `S1`). `workspace-layout.spec.ts`: screenshots, light, dark and greyscale, in full and minimal view (baselines in its `-snapshots` folder, refreshed like the EDITOR's).
   - `workspace-loading.spec.ts`: a card's loading state (Loading…, a load that fails or never ends, a page that is gone, reduced motion).
   - `script-loading.spec.ts`: no race conditions while the scripts of both pages load: modules that arrive late, in another order or not at all, any module running first, a user who types or clicks before they are there, and the WORKSPACE and its items waiting for each other. It finds the modules through the imports, so new ones are tested too.
   - `jquery-fallback.spec.ts`: the order of jQuery sources in the EDITOR and the WORKSPACE, with stubbed CDNs that are unreachable or serve a changed file (SRI).
@@ -85,11 +85,11 @@ See `product-development/FEATURES.md` for the feature list and `product-developm
 - `OBSERVATIONS.md`: notes on working with agents and on testing (including how Bombadil's temporal properties work). Not part of the site's code.
 - `product-development/`: product development resources (research, roadmap, designs, feedback). Not part of the site's code. See its `README.md`.
   - `FEATURES.md`: the feature list.
-  - `backlog.md`: the TODO list and known risks.
-  - `keyboard-navigation.md`: requirements for keyboard navigation in the WORKSPACE. Built.
-  - `workspace-ux.md`: UX requirements for the WORKSPACE (visual style with dark mode, managing items, how they meet keyboard navigation). Built.
-  - `workspace-minimal-view.md`: requirements for the WORKSPACE's minimal view (a Full · Minimal switch, `view=minimal` in the link). Built.
-  - `workspace-header-section.md`: requirements for the WORKSPACE header's collapsible section "Links, colours & help". Built.
+  - `BACKLOG.md`: the TODO list and known risks.
+  - `KEYBOARD-NAVIGATION.md`: requirements for keyboard navigation in the WORKSPACE. Built.
+  - `WORKSPACE-UX.md`: UX requirements for the WORKSPACE (visual style with dark mode, managing items, how they meet keyboard navigation). Built.
+  - `WORKSPACE-MINIMAL-VIEW.md`: requirements for the WORKSPACE's minimal view (a Full · Minimal switch, `view=minimal` in the link). Built.
+  - `WORKSPACE-HEADER-SECTION.md`: requirements for the WORKSPACE header's collapsible section "Links, colours & help". Built.
   - `prototypes/`: throwaway prototypes, opened straight from disk. Not part of the site and not tested.
   - `external documents/`: source documents from outside the project. **Read-only.** See Conventions.
     - `Zoekstrategie Medsyntax Ted.docx`: a PubMed search strategy, the query used in `playwright/editor.spec.ts`.
@@ -131,7 +131,7 @@ If the user just says "index.html", ask which one they mean, unless the context 
 - An EDITOR opened directly must not change in look or behaviour because of the WORKSPACE: keep item styles under `.ws-embedded` in `site/iframe.css`, and item code in `item.js`/`item-keyboard.js`.
 - A change to `site/index.html` or `site/scripts/editor/` affects both the stand-alone app and every workspace item. Test both.
 - If you change the message types or payload formats, change `infra/protocol.js` (its list and `unit/protocol.test.js`) and both pages together. The wire format (`{status: 'success', type, payload}`, `<id>%index%<query string>`) is checked by `editor-embedded.spec.ts`.
-- Use a message unless the answer is needed at once. Then it is a direct call: add it to `infra/direct-calls.js` (its list and names), and never put a loose function or variable on the window for the other page. See "Direct calls" in `product-development/architecture-plan.md`.
+- Use a message unless the answer is needed at once. Then it is a direct call: add it to `infra/direct-calls.js` (its list and names), and never put a loose function or variable on the window for the other page. See "Direct calls" in `product-development/ARCHITECTURE-PLAN.md`.
 - When opened without `ws`, the app must keep working on its own.
 
 ## Commands
@@ -157,7 +157,7 @@ After changing anything in `site/`, `playwright/`, `playwright.config.js` or `se
 - **Never edit, reformat, rename or delete anything in `site/scripts/third-party/`.** These are unmodified upstream copies, kept for licensing and attribution. If one needs a fix or an upgrade, stop and ask the user. Put our own code in `site/scripts/` (outside `third-party/`) and wrap or extend the library from there. `.claude/settings.json` also denies file edits there.
 - Keep the site static: no bundler, no framework, and no new runtime dependencies unless asked. jQuery 3.6.0 comes from code.jquery.com, then jsDelivr, then cdnjs, then `site/scripts/third-party/jquery/`; each is tried only if the ones before it failed. The three CDN scripts share one SRI hash. When changing the version, change all four sources and the hash in both pages (and the sources and version in `jquery-fallback.spec.ts`). Compute the hash with `openssl dgst -sha256 -binary <file> | base64`, prefixed with `sha256-`.
 - Scripts are loaded with relative paths (`scripts/...` from `site/`, `../scripts/...` from `site/workspace/`). Keep pages working when served from `site/` and on GitHub Pages under a sub-path, so never use absolute `/` URLs.
-- **ES modules.** Both pages need a server (`npm start` or GitHub Pages): browsers refuse modules from `file://`, so double-clicking `site/index.html` no longer works. Given up on purpose in December 2026 (see "ES modules" in `product-development/architecture-plan.md`). To keep loading free of races:
+- **ES modules.** Both pages need a server (`npm start` or GitHub Pages): browsers refuse modules from `file://`, so double-clicking `site/index.html` no longer works. Given up on purpose in December 2026 (see "ES modules" in `product-development/ARCHITECTURE-PLAN.md`). To keep loading free of races:
   - One `<script type="module">` per page. Other modules are imported, with a relative path and the extension (`./parser.js`). No dynamic `import()` or top-level `await` in the start-up.
   - Each page's head has a `<link rel="modulepreload">` for every module it uses, directly or not. When you add, rename, move or remove a module or an import, update the list of each page it affects (`script-loading.spec.ts` checks them).
   - Importing a module starts nothing that needs another of our modules to be ready: export a `setUp…` function and call it in `main.js`. Modules that import each other (the item modules; `workspace.js` and `workspace/unfinished-edit.js`) use each other only inside functions.

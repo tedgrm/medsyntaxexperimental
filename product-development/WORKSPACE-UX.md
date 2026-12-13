@@ -32,7 +32,7 @@ Make the WORKSPACE easy to recognise, scan and rearrange.
 - Clear items are deleted on reload, anywhere in the list. If all items are clear, one is left. This replaces the earlier choice to keep empty items on reload (see `FEATURES.md`).
 - After a reload every item is expanded. The collapsed state is not in the link.
 - Alt+Up / Alt+Down expands a collapsed item, instead of skipping it.
-- Besides style, the first version is about managing items and keyboard navigation. [keyboard-navigation.md](keyboard-navigation.md) is part of these requirements. Its rules stay in that file; this one adds only what the card, its buttons and the new actions change.
+- Besides style, the first version is about managing items and keyboard navigation. [KEYBOARD-NAVIGATION.md](KEYBOARD-NAVIGATION.md) is part of these requirements. Its rules stay in that file; this one adds only what the card, its buttons and the new actions change.
 
 **Not in the first version:** web fonts (IBM Plex would be a new external dependency), drag and drop, combining items into one query, choosing a colour, a WORKSPACE title, copying all queries, and frameworks such as PICO.
 
@@ -86,7 +86,7 @@ Dark mode:
 
 | ID | Requirement | Priority |
 |---|---|---|
-| STYLE-1 | A header shows the brand mark (text only, so it does not look like a button), the name MedSyntaxMulti as the page heading, the line "Workspace for multiline searches", and links to the EDITOR and to "Report an issue" (the same issues page as the EDITOR's menu). Changed by HDR-1 in [workspace-header-section.md](workspace-header-section.md): the link to the EDITOR is in the header section. | Must |
+| STYLE-1 | A header shows the brand mark (text only, so it does not look like a button), the name MedSyntaxMulti as the page heading, the line "Workspace for multiline searches", and links to the EDITOR and to "Report an issue" (the same issues page as the EDITOR's menu). Changed by HDR-1 in [WORKSPACE-HEADER-SECTION.md](WORKSPACE-HEADER-SECTION.md): the link to the EDITOR is in the header section. | Must |
 | STYLE-2 | Each item is a light grey card with a 5px border in the item's colour all round and a 10px radius (the EDITOR's classic look). In greyscale every card, query box and visualisation has the same grey border. It replaces the random border. | Must |
 | STYLE-3 | The card's header shows a badge with the item's number in its colour (white text, or dark where white has less than 4.5:1), the title field, and the item's buttons as icons (Lucide, `site/scripts/third-party/lucide/`) in three groups with a line between them: Collapse/Expand, Move up, Move down · Duplicate, Edit query, Copy query, Copy full query (with references), Clear query · Add query after, Remove. Each icon's text shows in a tooltip on hover and keyboard focus; Escape hides it until the pointer moves (WCAG 1.4.13). Their accessible names stay as before ("Collapse query 1", "+ Add query after 1"). There is no More menu: a narrow card wraps between groups, never inside one; on a phone the buttons are below the title, without the lines. After item 9 the colours repeat. | Must |
 | STYLE-4 | The content is centred and at most 1240px wide. | Must |
@@ -140,7 +140,7 @@ Dark mode:
 
 ### Keyboard navigation
 
-All requirements and decisions in [keyboard-navigation.md](keyboard-navigation.md) apply (its IDs are NAV, EDIT, A11Y and COMP too, so name the file when referring to them). In short, see its Keys table for the rest:
+All requirements and decisions in [KEYBOARD-NAVIGATION.md](KEYBOARD-NAVIGATION.md) apply (its IDs are NAV, EDIT, A11Y and COMP too, so name the file when referring to them). In short, see its Keys table for the rest:
 
 | Key | Does |
 |---|---|
@@ -172,7 +172,7 @@ All requirements and decisions in [keyboard-navigation.md](keyboard-navigation.m
 | A11Y-1 | Text has at least 4.5:1 contrast; the focus outline at least 3:1 (WCAG 2.2 AA). Button borders may be lighter, because the button's text or arrow identifies it. This holds in light, dark and greyscale mode. | Must |
 | A11Y-2 | An item is never recognised by colour alone: its number is always visible. | Must |
 | A11Y-3 | Buttons and iframes have a name with the item's number ("Remove query 2"). Edit, Copy and Clear query are named after the title instead, or the number without one ("Clear query Population", "Clear query 2"), and follow changes of either. The More button is "More actions for query 2". A button's name starts with its visible text. | Must |
-| A11Y-4 | Keyboard focus is visible and never lost after an action: add and duplicate → the new title; show example → nothing (NAV-10 in [keyboard-navigation.md](keyboard-navigation.md)); move → the same button, or the opposite one at an edge; remove → the Collapse button of the item now in that place (the last item if there is none), or the title of the clear item; undo → the restored item; clear and copy query → the same button, or More; edit query → the query box. | Must |
+| A11Y-4 | Keyboard focus is visible and never lost after an action: add and duplicate → the new title; show example → nothing (NAV-10 in [KEYBOARD-NAVIGATION.md](KEYBOARD-NAVIGATION.md)); move → the same button, or the opposite one at an edge; remove → the Collapse button of the item now in that place (the last item if there is none), or the title of the clear item; undo → the restored item; clear and copy query → the same button, or More; edit query → the query box. | Must |
 | A11Y-5 | After Remove, the focus is not on another Remove button, so a second Enter can't remove more. | Must |
 | A11Y-6 | Screen readers hear the result of add, remove, undo, move, duplicate, copy query, clear query and show example. | Must |
 | A11Y-7 | Nothing scrolls the page sideways at 375px. Long queries scroll or wrap inside their item. | Must |
@@ -183,7 +183,7 @@ All requirements and decisions in [keyboard-navigation.md](keyboard-navigation.m
 |---|---|---|
 | COMP-1 | Existing links load (without their clear items, ITEM-10), and `/workspace/` without items starts with one. The existing messages between the pages don't change; keyboard navigation adds new ones. The link format doesn't either. | Must |
 | COMP-2 | An EDITOR opened directly doesn't change, in look or behaviour. Its layout screenshots stay the same. Items change in look (STYLE-8 to STYLE-11) and as in ITEM-11. | Must |
-| COMP-3 | The item's colour edge and badge look different from the current-node marker in [keyboard-navigation.md](keyboard-navigation.md), and adding or removing still leaves a valid current node there. | Must |
+| COMP-3 | The item's colour edge and badge look different from the current-node marker in [KEYBOARD-NAVIGATION.md](KEYBOARD-NAVIGATION.md), and adding or removing still leaves a valid current node there. | Must |
 | COMP-4 | Works in Chromium, Firefox and WebKit. | Must |
 
 ## Scenarios

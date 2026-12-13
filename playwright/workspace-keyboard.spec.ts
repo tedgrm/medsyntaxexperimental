@@ -5,8 +5,8 @@ import {
     waitForItems, workspaceItem, workspaceEditMode, withModule,
 } from './helpers';
 
-// Keyboard navigation in the WORKSPACE: product-development/keyboard-navigation.md (its scenarios have a
-// K before the number) and workspace-ux.md (14-17).
+// Keyboard navigation in the WORKSPACE: product-development/KEYBOARD-NAVIGATION.md (its scenarios have a
+// K before the number) and WORKSPACE-UX.md (14-17).
 
 const query = '(aa OR (bb AND cc)) AND dd';
 const topA = 'A: ' + query, topB = 'B: stroke NOT child*', topC = 'C: heart';

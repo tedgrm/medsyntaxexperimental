@@ -5,7 +5,7 @@ import {
     openHeaderSection, openItemBox, openWorkspace, removalPrompts, stableMiddle, titleField, waitForItems, workspaceItem, workspaceItems, workspaceEditMode,
 } from './helpers';
 
-// WORKSPACE UX: product-development/workspace-ux.md. The numbers are its scenarios; 14-17 are in
+// WORKSPACE UX: product-development/WORKSPACE-UX.md. The numbers are its scenarios; 14-17 are in
 // workspace-keyboard.spec.ts.
 
 const A = {title: 'A', query: '(heart OR cardiac) AND lung'};

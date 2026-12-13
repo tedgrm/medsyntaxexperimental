@@ -91,4 +91,4 @@ Medsyntax is a syntax assistant for (medical) search engine queries with a scope
 - Qodana code analysis config
 - `site/workspace/`: MedSyntaxMulti experimental version (v0.2), see WORKSPACE above
 
-The TODO list and known risks are in [backlog.md](backlog.md).
+The TODO list and known risks are in [BACKLOG.md](BACKLOG.md).
